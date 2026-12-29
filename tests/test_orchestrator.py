@@ -283,6 +283,16 @@ async def test_explicit_action_mode_bypasses_fast_actions() -> None:
 
 
 @pytest.mark.asyncio
+async def test_opencode_mention_bypasses_fast_actions() -> None:
+    bridge = FakeBridge()
+    orch = Orchestrator(Settings(speak=False), FakeStt(), FakeTts(), bridge)
+    started = await orch.ask("через ОпенКод сделай громче", "auto")
+    assert started["route"] == "action"
+    await _wait_idle(orch)
+    assert bridge.actions[0][0] == "через ОпенКод сделай громче"
+
+
+@pytest.mark.asyncio
 async def test_empty_transcript_returns_to_idle() -> None:
     stt = FakeStt("")
     orch = Orchestrator(Settings(), stt, FakeTts(), FakeBridge())

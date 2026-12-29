@@ -12,7 +12,7 @@
 | `orthogonal/rpc.py` | Двусторонний JSON-RPC peer и транспорты | `JsonRpcPeer`, `StdioTransport`, `StreamTransport`, `Transport` |
 | `orthogonal/state.py` | Фазы и снимок состояния для пилюли | `Phase`, `State`, `snapshot` |
 | `orthogonal/memory.py` | Память последних 5 реплик | `ConversationMemory`, `Message` |
-| `orthogonal/router.py` | Эвристики fast/action | `decide_route` |
+| `orthogonal/router.py` | Эвристики fast/action | `decide_route`, `mentions_opencode` (action только по явному упоминанию OpenCode/DeskDive) |
 | `orthogonal/bridge.py` | Вызовы плагина OpenCode | `RpcBridge` (`fast_answer`, `run_action`, `confirm`, `resolve_confirm`) |
 | `orthogonal/orchestrator.py`, `speech_capture.py` | Пайплайн listen→STT→route→answer→TTS; автозавершение записи по паузе, продолжение диалога и промежуточные озвучиваемые статусы от модели | `Orchestrator` (`ask`, `start_listening`, `stop_listening`, `toggle_listening`, `cancel`, `call_tool`, `_run_turn`; `auto_listen`, `resume_listening`, `_monitor_listening`, `_begin_snapshot`); `SpeechCapture` (`start`, `stop`, `activity`, `write_wav`) — WAV-запись с микрофона, речь/тишина по RMS, снимок для параллельной расшифровки |
 | `orthogonal/hotkey.py` | Глобальный push-to-talk хоткей Windows | `parse_hotkey`, `HotkeyListener` (RegisterHotKey + message loop в daemon-потоке) |

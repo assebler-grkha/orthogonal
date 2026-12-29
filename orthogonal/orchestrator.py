@@ -19,7 +19,7 @@ from orthogonal.fast_actions import FastAction, parse_fast_action
 from orthogonal.memory import ConversationMemory
 from orthogonal.progress import ProgressContext, await_with_progress
 from orthogonal.providers import build_messages, chat_completion, find_provider
-from orthogonal.router import decide_route
+from orthogonal.router import decide_route, mentions_opencode
 from orthogonal.speech_capture import SpeechCapture
 from orthogonal.state import Phase, State
 from orthogonal.stt.base import SttProvider
@@ -92,11 +92,8 @@ class Orchestrator:
             return {"ok": False, "error": "Пустой запрос"}
         if self._busy():
             return {"ok": False, "error": "Ассистент занят предыдущим запросом"}
-        fast_action = (
-            None
-            if mode == "action" or (mode == "auto" and self.settings.mode == "action")
-            else parse_fast_action(message)
-        )
+        explicit_action = mode == "action" or (mode == "auto" and self.settings.mode == "action")
+        fast_action = None if explicit_action or mentions_opencode(message) else parse_fast_action(message)
         route = "fast" if fast_action is not None else decide_route(message, mode, self.settings.mode)
         self.state.turn_id += 1
         turn = self.state.turn_id
