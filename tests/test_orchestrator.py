@@ -87,6 +87,22 @@ async def test_listening_flow_sends_transcript_to_fast_path() -> None:
 
 
 @pytest.mark.asyncio
+async def test_toggle_listening_starts_and_stops() -> None:
+    stt = FakeStt("как дела?")
+    tts = FakeTts()
+    bridge = FakeBridge()
+    orch = Orchestrator(Settings(speak=True), stt, tts, bridge)
+    started = await orch.toggle_listening()
+    assert started == {"ok": True}
+    assert orch.snapshot()["phase"] == "listening"
+    stopped = await orch.toggle_listening()
+    assert stopped["ok"] is True and stopped["text"] == "как дела?"
+    await _wait_idle(orch)
+    assert bridge.fast[0][0] == "как дела?"
+    assert tts.spoken == ["ответ"]
+
+
+@pytest.mark.asyncio
 async def test_tool_confirmation_sets_permission_state() -> None:
     from orthogonal.tools.registry import ToolRegistry, ToolSpec
 

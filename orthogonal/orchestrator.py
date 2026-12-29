@@ -172,6 +172,13 @@ class Orchestrator:
         result["text"] = text.strip()
         return result
 
+    async def toggle_listening(self) -> dict[str, Any]:
+        if self.state.phase == Phase.LISTENING.value:
+            return await self.stop_listening()
+        if self.state.phase == Phase.IDLE.value and not self._busy():
+            return await self.start_listening()
+        return {"ok": False, "error": "Ассистент сейчас занят"}
+
     async def cancel(self) -> dict[str, Any]:
         if self._task is not None and not self._task.done():
             self._task.cancel()

@@ -11,6 +11,7 @@ from orthogonal import __version__
 from orthogonal.bridge import RpcBridge
 from orthogonal.config import Settings, default_config_path, save_settings, update_settings
 from orthogonal.errors import ToolDenied, ToolError
+from orthogonal.hotkey import HotkeyListener
 from orthogonal.orchestrator import Orchestrator
 from orthogonal.protocol import ERR_BUSY, JSON, RpcError, ready_params
 from orthogonal.rpc import JsonRpcPeer
@@ -36,6 +37,8 @@ class OrthogonalServer:
         self.settings = settings
         self.settings_path = settings_path or default_config_path()
         self.stop_event = asyncio.Event()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._hotkey_listener: HotkeyListener | None = None
         self.tools = tools if tools is not None else ToolRegistry()
         if not self.tools.list():
             register_windows_tools(self.tools)
@@ -84,6 +87,7 @@ class OrthogonalServer:
         self.settings = new_settings
         tts = build_tts(new_settings)
         self.orchestrator.set_runtime(new_settings, tts)
+        self._start_hotkey()
         return {"settings": new_settings.to_dict()}
 
     async def _ask(self, params: JSON) -> JSON:
@@ -125,7 +129,37 @@ class OrthogonalServer:
         return {"ok": True}
 
     async def start(self) -> None:
+        self._loop = asyncio.get_running_loop()
+        self._start_hotkey()
         await self.peer.notify("ready", ready_params())
 
+    def _start_hotkey(self) -> None:
+        listener = self._hotkey_listener
+        if listener is not None:
+            listener.stop()
+        self._hotkey_listener = None
+        if not self.settings.hotkey:
+            return
+        listener = HotkeyListener(self.settings.hotkey, self._on_hotkey)
+        if listener.start():
+            self._hotkey_listener = listener
+
+    def _on_hotkey(self) -> None:
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+
+        async def toggle() -> None:
+            try:
+                await self.orchestrator.toggle_listening()
+            except Exception as err:  # noqa: BLE001 - hotkey callback must not crash the server
+                log.warning("Hotkey toggle failed: %s", err)
+
+        asyncio.run_coroutine_threadsafe(toggle(), loop)
+
     async def shutdown(self) -> None:
+        listener = self._hotkey_listener
+        self._hotkey_listener = None
+        if listener is not None:
+            listener.stop()
         await self.orchestrator.shutdown()

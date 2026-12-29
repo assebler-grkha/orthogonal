@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -40,6 +41,7 @@ class PiperTts:
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             self._proc = proc
             _, stderr = await proc.communicate(cleaned.encode("utf-8"))

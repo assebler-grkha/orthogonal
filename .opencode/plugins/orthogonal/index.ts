@@ -80,6 +80,9 @@ export default Plugin.define({
     let readyPromise: Promise<void> | null = null
     let resolveReady: (() => void) | null = null
     let seq = 0
+    let activeSessionID: string | null = null
+    let lastPostedTurn = 0
+    const eventAbort = new AbortController()
     const pending = new Map<number, PendingRequest>()
 
     const write = (message: RpcMessage) => {
@@ -145,6 +148,29 @@ export default Plugin.define({
       throw new Error(`Неизвестный метод ${method}`)
     }
 
+    const postToSession = async (sessionID: string, text: string) => {
+      try {
+        await ctx.session.synthetic({ sessionID, text, delivery: "queue" })
+      } catch (error) {
+        console.error(`[orthogonal] session message failed: ${errorMessage(error)}`)
+      }
+    }
+
+    const handleState = (raw: unknown) => {
+      if (!isRecord(raw)) return
+      const state = raw as AssistantState
+      const turn = typeof state.turn_id === "number" ? state.turn_id : 0
+      if (turn <= lastPostedTurn) return
+      if (state.phase !== "idle" && state.phase !== "error") return
+      const reply =
+        (typeof state.reply_text === "string" && state.reply_text.trim()) ||
+        (typeof state.error === "string" && state.error.trim()) ||
+        ""
+      if (!reply) return
+      lastPostedTurn = turn
+      if (activeSessionID) void postToSession(activeSessionID, `Орто: ${reply}`)
+    }
+
     const handleLine = (line: string) => {
       if (!line.trim()) return
       let message: RpcMessage
@@ -180,7 +206,9 @@ export default Plugin.define({
         resolveReady?.()
         resolveReady = null
         readyPromise = null
+        return
       }
+      if (message.method === "state.changed") handleState(message.params)
     }
 
     const ensureSidecar = (): ChildProcessWithoutNullStreams => {
@@ -190,7 +218,8 @@ export default Plugin.define({
         ctx.location.project?.canonical ??
         ctx.location.project?.directory ??
         ctx.location.directory
-      const python = process.env.ORTHOGONAL_PYTHON ?? "python"
+      // pythonw prevents a console window from flashing when the sidecar starts on Windows.
+      const python = process.env.ORTHOGONAL_PYTHON ?? (process.platform === "win32" ? "pythonw" : "python")
       const proc = spawn(python, ["-m", "orthogonal", "serve"], {
         cwd: root,
         env: { ...process.env, PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" },
@@ -237,19 +266,27 @@ export default Plugin.define({
       throw new Error("Таймаут ожидания ответа ассистента")
     }
 
-    const postToSession = async (sessionID: string, text: string) => {
+    void (async () => {
       try {
-        await ctx.session.synthetic({ sessionID, text, delivery: "queue" })
+        for await (const event of ctx.event.subscribe({ types: ["session.viewed"], signal: eventAbort.signal })) {
+          if (event.type !== "session.viewed") continue
+          if (isRecord(event.data) && typeof event.data.sessionID === "string") {
+            activeSessionID = event.data.sessionID
+          }
+        }
       } catch (error) {
-        console.error(`[orthogonal] session message failed: ${errorMessage(error)}`)
+        if (!eventAbort.signal.aborted) {
+          console.error(`[orthogonal] event subscription failed: ${errorMessage(error)}`)
+        }
       }
-    }
+    })()
 
     const registration = await ctx.command.transform((editor) => {
       editor.add({
         name: "orto",
         description: "Спросить голосового ассистента Orthogonal",
         execute: async ({ sessionID, prompt }) => {
+          activeSessionID = sessionID
           const text = String(prompt?.text ?? "").trim()
           if (!text) {
             await postToSession(sessionID, "Орто: используйте /orto <вопрос>")
@@ -265,7 +302,54 @@ export default Plugin.define({
             const turn = typeof started.turn === "number" ? started.turn : 0
             const state = await waitForTurn(turn, 180000)
             const reply = state.reply_text || state.partial || state.error || ""
-            if (reply) await postToSession(sessionID, `Орто: ${reply}`)
+            if (reply && turn > lastPostedTurn) {
+              lastPostedTurn = turn
+              await postToSession(sessionID, `Орто: ${reply}`)
+            }
+          } catch (error) {
+            await postToSession(sessionID, `Орто: ошибка — ${errorMessage(error)}`)
+          }
+        },
+      })
+      editor.add({
+        name: "orto-voice",
+        description: "Голосовой вопрос ассистенту Orthogonal (хоткей завершает запись)",
+        execute: async ({ sessionID }) => {
+          activeSessionID = sessionID
+          try {
+            const before = (await request("get_state", {}, 5000)) as AssistantState
+            const baseTurn = typeof before.turn_id === "number" ? before.turn_id : 0
+            const started = await request("start_listening", {}, 15000)
+            if (!isRecord(started) || started.ok !== true) {
+              const error = isRecord(started) && typeof started.error === "string" ? started.error : "не удалось начать запись"
+              await postToSession(sessionID, `Орто: ${error}`)
+              return
+            }
+            await postToSession(sessionID, "Орто: слушаю... нажмите хоткей Orthogonal, чтобы завершить.")
+            const deadline = Date.now() + 180000
+            while (Date.now() < deadline) {
+              const state = (await request("get_state", {}, 5000)) as AssistantState
+              const phase = typeof state.phase === "string" ? state.phase : ""
+              if (phase === "idle" || phase === "error") {
+                const reply =
+                  (typeof state.reply_text === "string" && state.reply_text.trim()) ||
+                  (typeof state.error === "string" && state.error.trim()) ||
+                  ""
+                const turn = typeof state.turn_id === "number" ? state.turn_id : 0
+                if (reply) {
+                  if (turn > lastPostedTurn) {
+                    lastPostedTurn = turn
+                    await postToSession(sessionID, `Орто: ${reply}`)
+                  }
+                } else if (turn <= baseTurn) {
+                  await postToSession(sessionID, "Орто: речь не распознана.")
+                }
+                return
+              }
+              await new Promise((resolve) => setTimeout(resolve, 150))
+            }
+            await request("cancel", {}, 5000)
+            await postToSession(sessionID, "Орто: время ожидания голоса истекло.")
           } catch (error) {
             await postToSession(sessionID, `Орто: ошибка — ${errorMessage(error)}`)
           }
@@ -274,6 +358,7 @@ export default Plugin.define({
     })
 
     return async () => {
+      eventAbort.abort()
       await registration.dispose().catch((error) => {
         console.error(`[orthogonal] command dispose failed: ${errorMessage(error)}`)
       })

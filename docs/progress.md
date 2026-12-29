@@ -1,8 +1,8 @@
 # Прогресс и точка продолжения (Handoff)
 
 - **Дата:** 2026-12-29
-- **Текущая фаза:** основа Python готова (фазы 1–4 плана) + доработки Python; сделан минимальный плагин OpenCode (фаза 5, только ответ-вопрос через `/orto`).
-- **Проверка:** `python -m pytest` → 47 passed; `ruff check .` → чисто; `aislop_scan` → 100/100 (0 замечаний); живой smoke sidecar (`ready` → `ask` → `opencode.fast_answer` → `idle`, живой Hex no-speech → `idle`, `shutdown` → exit 0) пройден; плагин проверен `tsc --noEmit` и Node-смоуком с живым sidecar (два вопроса подряд, история передаётся в промпт, `cleanup` завершает sidecar).
+- **Текущая фаза:** основа Python готова (фазы 1–4 плана) + доработки Python; плагин OpenCode (фаза 5): `/orto <вопрос>`, голосовой ввод `/orto-voice` + глобальный хоткей `Ctrl+Alt+Space`; консольные окна дочерних процессов скрыты.
+- **Проверка:** `python -m pytest` → 52 passed; `ruff check .` → чисто; `aislop_scan` → 100/100 (0 замечаний); живой smoke sidecar (`ready` → `ask` → `opencode.fast_answer` → `idle`, живой Hex no-speech → `idle`, `shutdown` → exit 0) пройден; плагин проверен `tsc --noEmit` и Node-смоуками с живым sidecar (два вопроса `/orto` без дублей, `/orto-voice` + реальное нажатие `Ctrl+Alt+F11` → `start_listening` → `stop_listening` → `idle`, `cleanup` завершает sidecar); SAPI-озвучка на слух подтверждена владельцем (Microsoft Irina).
 - **Git:** ветка `main`, remote `origin` = `https://github.com/assebler-grkha/orthogonal.git`, первый коммит запушен (репозиторий на GitHub в формате SHA-256).
 
 ## Что уже работает
@@ -16,16 +16,16 @@
 | Поток-озвучка | `orthogonal/tts/text.py` (`split_for_speech`), `orchestrator._speak_streaming` | Работает: ответ режется на предложения, `partial` обновляется по мере озвучки |
 | Подтверждения действий | `bridge.py` (`RpcBridge.confirm`, `resolve_confirm`), `server._confirm_response`, `orchestrator.call_tool` | Работает: синхронный ответ `ui.confirm` `{approved}` или `{pending:true}` → `confirm_response`; на время запроса `state.permission` = имя инструмента |
 | Hex STT | `orthogonal/stt/hex.py` | Работает на моках + живая проверка: `transcribe --json` (успех `status:"transcript"`, `text`), `dictation start/cancel --json` (exit 0), `dictation stop --print --json` без речи (exit 4, `code:"no-speech"` → `""`) |
-| TTS | `orthogonal/tts/registry.py` | SAPI — живая генерация WAV через PowerShell `SetOutputToWaveFile` прошла, голоса установлены (`Microsoft David/Zira/Irina Desktop`); на слух не проверялось. Piper — адаптер (бинарник/модель не установлены). Silero — заглушка (`AGENT:STUB`) |
+| TTS | `orthogonal/tts/registry.py`, `orthogonal/tts/sapi.py` | SAPI работает: при пустом `tts_voice` выбирается русский голос (`ru*`, у владельца Microsoft Irina), живая озвучка на слух подтверждена; генерация WAV через PowerShell также проверялась. Piper — адаптер (бинарник/модель не установлены). Silero — заглушка (`AGENT:STUB`) |
 | Инструменты Windows | `orthogonal/tools/registry.py`, `tools/windows.py` | Реестр рисков и гейт подтверждений проверены; `open_url`, `open_path`, `media_key`, `type_text` (с фейками в тестах) |
 | Wake word | `orthogonal/wakeword/base.py` | Только интерфейс `WakeWordDetector` + `NullWakeWordDetector`; модель «Орто» не обучена |
-| Минимальный плагин OpenCode | `.opencode/plugins/orthogonal/index.ts` | Автозагрузка из `.opencode/plugins/`; запускает `python -m orthogonal serve`, команда `/orto <вопрос>` → `ask` → `opencode.fast_answer` через `ctx.experimental.generate.text` на `opencode-go/deepseek-v4.1-flash#low` (переопределение `ORTHOGONAL_MODEL` / `options.model`), ответ дублируется в сессию через `ctx.session.synthetic`; подписки на состояние и пилюли нет |
+| Плагин OpenCode | `.opencode/plugins/orthogonal/index.ts` | Запускает sidecar через `pythonw` на Windows (без окна консоли, `windowsHide`); `/orto <вопрос>` → `ask` → `opencode.fast_answer` через `opencode-go/deepseek-v4.1-flash#low`; `/orto-voice` → `start_listening`, глобальный хоткей (по умолчанию `Ctrl+Alt+Space`, `orthogonal/hotkey.py`) переключает запись/стоп; ответы из `state.changed` дублируются в активную сессию (`session.viewed` / команда) через `ctx.session.synthetic`; пилюли и настроек нет |
 
 ## Что НЕ сделано / не проверено
 
-1. **Плагин OpenCode** (фаза 5): есть только минимальный `/orto` для ответ-вопроса; нет пилюли, страницы настроек, горячей клавиши, `opencode.action` (заглушка) и `ui.confirm` (заглушка — всегда отказ). Автозагрузка в живом OpenCode Desktop не перепроверялась (нужен `/reload` или перезапуск).
+1. **Плагин OpenCode** (фаза 5): есть `/orto`, `/orto-voice` и глобальный хоткей; нет пилюли, страницы настроек, `opencode.action` (заглушка) и `ui.confirm` (заглушка — всегда отказ). Живой голосовой ввод с реальной речью через `/orto-voice` ещё не проверялся владельцем (проверен путь start → hotkey stop → no-speech → idle).
 2. **Wake word «Орто»** (фаза 6): модель обучается отдельно на GPU владельца; детектор и VAD не подключены.
-3. **Живые TTS** (фаза 7): Silero недоступен — `models.silero.ai` обрывает TLS-рукопожатие (curl и Python), `torch.hub` упирается в лимит GitHub API; репозиторий моделей требует `omegaconf` (установлен в окружение при проверке). Piper не установлен. SAPI на слух не проверялся.
+3. **Живые TTS** (фаза 7): SAPI проверен на слух владельцем (русский голос выбирается автоматически). Silero недоступен — `models.silero.ai` обрывает TLS-рукопожатие (curl и Python), `torch.hub` упирается в лимит GitHub API; репозиторий моделей требует `omegaconf` (установлен в окружение при проверке). Piper не установлен.
 4. **Живая Hex-диктовка**: `dictation start/cancel --json` и `dictation stop --print --json` без речи (exit 4) проверены живьём; успешный текст из `dictation stop` на живой речи не снят (нужен микрофон/диктовка).
 5. **Aislop**: `aislop_scan` → 100/100, `aislop_fix` применён (ruff-форматирование).
 6. **Git**: `origin/main` обновлён; у GitHub-репозитория формат объектов SHA-256 — локальный репозиторий переинициализирован в SHA-256.

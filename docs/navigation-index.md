@@ -14,14 +14,15 @@
 | `orthogonal/memory.py` | Память последних 5 реплик | `ConversationMemory`, `Message` |
 | `orthogonal/router.py` | Эвристики fast/action | `decide_route` |
 | `orthogonal/bridge.py` | Вызовы плагина OpenCode | `RpcBridge` (`fast_answer`, `run_action`, `confirm`, `resolve_confirm`) |
-| `orthogonal/orchestrator.py` | Пайплайн listen→STT→route→answer→TTS | `Orchestrator` (`ask`, `start_listening`, `stop_listening`, `cancel`, `call_tool`, `_run_turn`) |
+| `orthogonal/orchestrator.py` | Пайплайн listen→STT→route→answer→TTS | `Orchestrator` (`ask`, `start_listening`, `stop_listening`, `toggle_listening`, `cancel`, `call_tool`, `_run_turn`) |
+| `orthogonal/hotkey.py` | Глобальный push-to-talk хоткей Windows | `parse_hotkey`, `HotkeyListener` (RegisterHotKey + message loop в daemon-потоке) |
 | `orthogonal/server.py` | RPC-методы плагина | `OrthogonalServer` (`get_state`, `ask`, `set_settings`, `tool.call`…) |
 | `orthogonal/stt/` | STT-провайдеры | `hex.py`: `HexStt`, `CommandResult`, `run_subprocess`; `base.py`: `SttProvider` |
 | `orthogonal/tts/` | TTS-провайдеры и реестр | `registry.py`: `register_tts`, `build_tts`; `sapi.py`: `SapiTts`; `piper.py`: `PiperTts`; `silero.py`: `SileroTts`; `text.py`: `clean_for_speech`, `split_for_speech` |
 | `orthogonal/tools/` | Инструменты и подтверждения | `registry.py`: `ToolRegistry`, `ToolSpec`; `windows.py`: `register_windows_tools` |
 | `orthogonal/wakeword/` | Интерфейс детектора «Орто» | `base.py`: `WakeWordDetector`, `NullWakeWordDetector` |
-| `.opencode/plugins/orthogonal/` | Минимальный плагин OpenCode | `index.ts`: запуск sidecar, `/orto <вопрос>`, `opencode.fast_answer` через `ctx.experimental.generate.text`, ответ в сессию |
-| `tests/` | Unit + интеграционный stdio | `test_server.py`, `test_rpc.py`, `test_bridge.py`, `test_hex.py`, `test_tools.py`, `test_tts.py`, `test_router.py`, `test_memory.py`, `test_config.py`, `test_orchestrator.py` |
+| `.opencode/plugins/orthogonal/` | Плагин OpenCode | `index.ts`: запуск sidecar через `pythonw`, `/orto <вопрос>`, `/orto-voice`, `opencode.fast_answer`, ответы из `state.changed` в активную сессию (`session.viewed`) |
+| `tests/` | Unit + интеграционный stdio | `test_server.py`, `test_rpc.py`, `test_bridge.py`, `test_hex.py`, `test_hotkey.py`, `test_tools.py`, `test_tts.py`, `test_router.py`, `test_memory.py`, `test_config.py`, `test_orchestrator.py` |
 | `docs/` | Спека, архитектура, протокол, план, ADR | `specs/orthogonal-v1.md`, `architecture/overview.md`, `architecture/protocol.md`, `plans/0001-python-foundation.md` |
 
 ## Ключевые контракты

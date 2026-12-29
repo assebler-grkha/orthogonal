@@ -52,7 +52,12 @@ def _type_text(text: str) -> None:
         "Start-Sleep -Milliseconds 80; $w.SendKeys('^v')"
     )
     subprocess.run(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], env=env, check=False
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+        env=env,
+        check=False,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
 
 
