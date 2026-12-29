@@ -11,6 +11,7 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
+from orthogonal.audio_level import MicLevelMonitor
 from orthogonal.pill_win32 import (
     AC_SRC_ALPHA,
     AC_SRC_OVER,
@@ -83,6 +84,8 @@ class PillWindow:
         self._dragging = False
         self._drag_offset = (0, 0)
         self._pressed: str | None = None
+        self._level_monitor: MicLevelMonitor | None = None
+        self._listening = False
         self._thread = threading.Thread(target=self._thread_main, name="orthogonal-pill", daemon=True)
         self._thread.start()
 
@@ -148,6 +151,7 @@ class PillWindow:
             snapshot, changed = self._take_pending()
             if changed:
                 needs_render = True
+            snapshot = self._with_level(snapshot)
             now = time.monotonic()
             interval = self._renderer.frame_interval(snapshot)
             animated = interval > 0
@@ -170,6 +174,21 @@ class PillWindow:
                 last_render = now
                 needs_render = False
             time.sleep(0.008 if (animated or self._dragging) else 0.02)
+
+    def _with_level(self, snapshot: dict[str, Any]) -> dict[str, Any]:
+        listening = str(snapshot.get("phase") or "idle") == "listening"
+        if listening and not self._listening:
+            self._listening = True
+            monitor = MicLevelMonitor()
+            self._level_monitor = monitor if monitor.start() else None
+        elif not listening and self._listening:
+            self._listening = False
+            if self._level_monitor is not None:
+                self._level_monitor.stop()
+                self._level_monitor = None
+        if self._level_monitor is None:
+            return snapshot
+        return {**snapshot, "level": self._level_monitor.level()}
 
     def _take_pending(self) -> tuple[dict[str, Any], bool]:
         changed = False
@@ -327,6 +346,10 @@ class PillWindow:
             log.warning("Pill button %s failed: %s", pressed, err)
 
     def _cleanup(self) -> None:
+        if self._level_monitor is not None:
+            self._level_monitor.stop()
+            self._level_monitor = None
+            self._listening = False
         api = self._api
         if api is not None:
             if self._memdc:

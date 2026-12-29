@@ -18,7 +18,8 @@
 | `orthogonal/hotkey.py` | Глобальный push-to-talk хоткей Windows | `parse_hotkey`, `HotkeyListener` (RegisterHotKey + message loop в daemon-потоке) |
 | `orthogonal/notifier.py` | Статусы и ответы в Windows-тостах | `WindowsToastNotifier` (PowerShell/WinRT, очередь в daemon-потоке), `StateNotifications` (фазы → «Слушаю…», «Думаю…», ответ, ошибка); фолбэк, когда пилюля отключена |
 | `orthogonal/pill.py`, `pill_win32.py` | Always-on-top пилюля Windows (ctypes layered window, перетаскивание, кнопки) | `PillWindow`, `build_pill`; `pill_win32`: структуры/константы Win32, `_load_api` |
-| `orthogonal/pill_render.py`, `pill_views.py`, `pill_theme.py` | Отрисовка пилюли (Pillow): idle/busy/answer, раскрытая запись, палитра/шрифты | `PillRenderer`, `PillViewsMixin`, цвета/размеры/`_FONTS` |
+| `orthogonal/pill_render.py`, `pill_views.py`, `pill_theme.py`, `pill_transition.py` | Отрисовка пилюли (Pillow): idle/busy/answer, раскрытая запись, палитра/шрифты, плавные переходы и crossfade | `PillRenderer`, `PillViewsMixin`, `PillTransitionMixin` (`TRANSITION_SECONDS = 0.26`), `_shell`, `_fade_layer` |
+| `orthogonal/audio_level.py` | Громкость микрофона для реакции анимаций | `MicLevelMonitor` (sounddevice.InputStream в фазе listening, сглаживание), `normalize_level` |
 | `orthogonal/pill_animation.py` | Геометрия пяти анимаций | `line_waves`, `dot_wave` (55×5), `border_segments`, `sonar_rings`, `orb_particles`, `rounded_rect_points` |
 | `orthogonal/server.py` | RPC-методы плагина | `OrthogonalServer` (`get_state`, `ask`, `set_settings`, `tool.call`…); `_emit_state` шлёт `state.changed`, обновляет пилюлю и уведомления |
 | `orthogonal/stt/` | STT-провайдеры | `hex.py`: `HexStt`, `CommandResult`, `run_subprocess`; `base.py`: `SttProvider` |
@@ -26,7 +27,7 @@
 | `orthogonal/tools/` | Инструменты и подтверждения | `registry.py`: `ToolRegistry`, `ToolSpec`; `windows.py`: `register_windows_tools` |
 | `orthogonal/wakeword/` | Интерфейс детектора «Орто» | `base.py`: `WakeWordDetector`, `NullWakeWordDetector` |
 | `.opencode/plugins/orthogonal/` | Плагин OpenCode | `index.ts`: запуск sidecar через `pythonw`, `/orto <вопрос>`, `/orto-voice`, `opencode.fast_answer`, `opencode.action` (служебная сессия: `session.create` → `prompt` → `wait` → `context`), `ui.confirm` через `permission.assert`; в основную сессию ничего не пишет (`session.synthetic` не используется), `/orto`/`/orto-voice` только запускают sidecar; `helpers.ts` — модель, промпты, разбор ответа |
-| `tests/` | Unit + интеграционный stdio | `test_server.py`, `test_rpc.py`, `test_bridge.py`, `test_hex.py`, `test_hotkey.py`, `test_notifier.py`, `test_pill_animation.py`, `test_pill_render.py`, `test_tools.py`, `test_tts.py`, `test_router.py`, `test_memory.py`, `test_config.py`, `test_orchestrator.py` |
+| `tests/` | Unit + интеграционный stdio | `test_server.py`, `test_rpc.py`, `test_bridge.py`, `test_hex.py`, `test_hotkey.py`, `test_notifier.py`, `test_audio_level.py`, `test_pill_animation.py`, `test_pill_render.py`, `test_tools.py`, `test_tts.py`, `test_router.py`, `test_memory.py`, `test_config.py`, `test_orchestrator.py` |
 | `docs/` | Спека, архитектура, протокол, план, ADR | `specs/orthogonal-v1.md`, `architecture/overview.md`, `architecture/protocol.md`, `plans/0001-python-foundation.md` |
 
 ## Ключевые контракты

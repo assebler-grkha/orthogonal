@@ -8,6 +8,7 @@ from typing import Any
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 from orthogonal.config import PILL_ANIMATIONS
+from orthogonal.pill_transition import TRANSITION_SECONDS, PillTransitionMixin
 from orthogonal.pill_views import PillViewsMixin
 from orthogonal.pill_theme import (
     ACCENT_LIGHT,
@@ -35,7 +36,7 @@ from orthogonal.pill_theme import (
 )
 
 
-class PillRenderer(PillViewsMixin):
+class PillRenderer(PillViewsMixin, PillTransitionMixin):
     def __init__(self, animation: str = "dots", hotkey: str = "Ctrl+Alt+Space") -> None:
         self._animation = animation if animation in PILL_ANIMATIONS else "dots"
         self._hotkey = hotkey
@@ -47,6 +48,13 @@ class PillRenderer(PillViewsMixin):
         self._fonts: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
         self._shadows: dict[tuple[int, int, int], Image.Image] = {}
         self._draw: ImageDraw.ImageDraw | None = None
+        self._view = ""
+        self._pill: Image.Image | None = None
+        self._size = (0, 0, 0)
+        self._transition_from: tuple[Image.Image, int, int, int] | None = None
+        self._transition_start = 0.0
+        self._transition_until = 0.0
+        self._now = 0.0
 
     def set_animation(self, animation: str) -> None:
         self._animation = animation if animation in PILL_ANIMATIONS else "dots"
@@ -75,6 +83,8 @@ class PillRenderer(PillViewsMixin):
         )
 
     def frame_interval(self, snapshot: dict[str, Any]) -> float:
+        if self._transition_until > self._now:
+            return 1 / 30
         phase = str(snapshot.get("phase") or "idle")
         if self.is_animated(snapshot):
             return 1 / 30
@@ -83,8 +93,10 @@ class PillRenderer(PillViewsMixin):
         return 1 / 10
 
     def render(self, snapshot: dict[str, Any], now: float) -> Image.Image:
+        self._now = now
         phase = str(snapshot.get("phase") or "idle")
         view = self._resolve_view(snapshot, now)
+        level = max(0.0, min(1.0, float(snapshot.get("level") or 0.0)))
         if view == "listening":
             width, height, radius = EXPANDED_SIZE
         elif view == "answer":
@@ -110,7 +122,7 @@ class PillRenderer(PillViewsMixin):
             width=max(2, round(1.2 * SCALE)),
         )
         if view == "listening":
-            self._draw_expanded(hd, snapshot, now)
+            self._draw_expanded(hd, snapshot, now, level)
         elif view == "busy":
             self._draw_busy(hd, phase, now)
         elif view == "answer":
@@ -119,9 +131,21 @@ class PillRenderer(PillViewsMixin):
             self._draw_idle(hd, now)
         if border_on:
             elapsed = now - self._listen_started if view == "listening" else now
-            self._draw_border_comet(hd, width, height, radius, elapsed)
+            self._draw_border_comet(hd, width, height, radius, elapsed, level)
 
         pill = hi.resize((width, height), Image.Resampling.LANCZOS)
+        if self._view and view != self._view and self._pill is not None:
+            self._transition_from = (self._pill, *self._size)
+            self._transition_start = now
+            self._transition_until = now + TRANSITION_SECONDS
+        first_frame = not self._view
+        self._view = view
+        self._pill = pill
+        self._size = (width, height, radius)
+        if not first_frame and self._transition_from is not None and now < self._transition_until:
+            return self._transition_frame(pill, width, height, radius, now, outline)
+        self._transition_from = None
+        self._transition_until = 0.0
         frame = self._shadow(width, height, radius).copy()
         frame.alpha_composite(pill, (MARGIN, MARGIN))
         return frame
@@ -167,9 +191,9 @@ class PillRenderer(PillViewsMixin):
             self._answer_until = 0.0
         return "idle"
 
-    def _shadow(self, width: int, height: int, radius: int) -> Image.Image:
+    def _shadow(self, width: int, height: int, radius: int, cache: bool = True) -> Image.Image:
         key = (width, height, radius)
-        cached = self._shadows.get(key)
+        cached = self._shadows.get(key) if cache else None
         if cached is not None:
             return cached
         size = (width + 2 * MARGIN, height + 2 * MARGIN)
@@ -183,7 +207,8 @@ class PillRenderer(PillViewsMixin):
         mask = mask.filter(ImageFilter.GaussianBlur(8))
         shadow = Image.new("RGBA", size, (0, 0, 0, 0))
         shadow.putalpha(mask)
-        self._shadows[key] = shadow
+        if cache:
+            self._shadows[key] = shadow
         return shadow
 
     def _font(self, style: str, size: float) -> ImageFont.FreeTypeFont:
