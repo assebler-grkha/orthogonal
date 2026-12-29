@@ -3,7 +3,7 @@
 - **Дата:** 2026-12-29
 - **Текущая фаза:** основа Python готова (фазы 1–4 плана) + доработки Python (поток-озвучка по предложениям, сквозной `confirm_response`, исправление Hex no-speech); следующая крупная — плагин OpenCode (фаза 5).
 - **Проверка:** `python -m pytest` → 47 passed; `ruff check .` → чисто; `aislop_scan` → 100/100 (0 замечаний); живой smoke sidecar (`ready` → `ask` → `opencode.fast_answer` → `idle`, живой Hex no-speech → `idle`, `shutdown` → exit 0) пройден.
-- **Git:** ветка `main`, remote `origin` = `https://github.com/assebler-grkha/orthogonal.git`, первый коммит готовится к пушу.
+- **Git:** ветка `main`, remote `origin` = `https://github.com/assebler-grkha/orthogonal.git`, первый коммит запушен (репозиторий на GitHub в формате SHA-256).
 
 ## Что уже работает
 
@@ -27,7 +27,7 @@
 3. **Живые TTS** (фаза 7): Silero недоступен — `models.silero.ai` обрывает TLS-рукопожатие (curl и Python), `torch.hub` упирается в лимит GitHub API; репозиторий моделей требует `omegaconf` (установлен в окружение при проверке). Piper не установлен. SAPI на слух не проверялся.
 4. **Живая Hex-диктовка**: `dictation start/cancel --json` и `dictation stop --print --json` без речи (exit 4) проверены живьём; успешный текст из `dictation stop` на живой речи не снят (нужен микрофон/диктовка).
 5. **Aislop**: `aislop_scan` → 100/100, `aislop_fix` применён (ruff-форматирование).
-6. **Git**: первый коммит и пуш в `origin/main`.
+6. **Git**: `origin/main` обновлён; у GitHub-репозитория формат объектов SHA-256 — локальный репозиторий переинициализирован в SHA-256.
 
 ## Открытые вопросы (из спеки)
 
