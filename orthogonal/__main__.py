@@ -10,6 +10,7 @@ import os
 import sys
 
 from orthogonal.config import load_settings
+from orthogonal.notifier import WindowsToastNotifier
 from orthogonal.rpc import JsonRpcPeer, StdioTransport
 from orthogonal.server import OrthogonalServer
 
@@ -27,7 +28,8 @@ async def serve_stdio() -> int:
     _configure_logging(settings.log_level)
     transport = StdioTransport()
     peer = JsonRpcPeer(transport)
-    server = OrthogonalServer(peer, settings)
+    notifier = WindowsToastNotifier() if sys.platform == "win32" else None
+    server = OrthogonalServer(peer, settings, notifier=notifier)
     run_task = asyncio.create_task(peer.run())
     stop_task = asyncio.create_task(server.stop_event.wait())
     try:

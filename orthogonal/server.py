@@ -12,6 +12,7 @@ from orthogonal.bridge import RpcBridge
 from orthogonal.config import Settings, default_config_path, save_settings, update_settings
 from orthogonal.errors import ToolDenied, ToolError
 from orthogonal.hotkey import HotkeyListener
+from orthogonal.notifier import StateNotifications
 from orthogonal.orchestrator import Orchestrator
 from orthogonal.protocol import ERR_BUSY, JSON, RpcError, ready_params
 from orthogonal.rpc import JsonRpcPeer
@@ -32,6 +33,7 @@ class OrthogonalServer:
         settings_path: Path | None = None,
         stt: Any = None,
         tts: Any = None,
+        notifier: Any = None,
     ) -> None:
         self.peer = peer
         self.settings = settings
@@ -39,6 +41,8 @@ class OrthogonalServer:
         self.stop_event = asyncio.Event()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._hotkey_listener: HotkeyListener | None = None
+        self._notifier = notifier
+        self._state_notifications = StateNotifications(notifier) if notifier is not None else None
         self.tools = tools if tools is not None else ToolRegistry()
         if not self.tools.list():
             register_windows_tools(self.tools)
@@ -56,6 +60,8 @@ class OrthogonalServer:
         self._register_methods()
 
     async def _emit_state(self, snapshot: dict[str, Any]) -> None:
+        if self.settings.notify and self._state_notifications is not None:
+            self._state_notifications.update(snapshot)
         await self.peer.notify("state.changed", snapshot)
 
     def _register_methods(self) -> None:
@@ -163,3 +169,6 @@ class OrthogonalServer:
         if listener is not None:
             listener.stop()
         await self.orchestrator.shutdown()
+        close = getattr(self._notifier, "close", None)
+        if callable(close):
+            close()

@@ -63,7 +63,10 @@ async def _wait_for_phase(client: ChildClient, phase: str, turn: int = 0, timeou
 @pytest.mark.asyncio
 async def test_stdio_server_end_to_end(tmp_path) -> None:
     config = tmp_path / "config.json"
-    config.write_text(json.dumps({"speak": False, "conversation_limit": 5}), encoding="utf-8")
+    config.write_text(
+        json.dumps({"speak": False, "notify": False, "conversation_limit": 5}),
+        encoding="utf-8",
+    )
     env = os.environ.copy()
     env["ORTHOGONAL_CONFIG"] = str(config)
     env["PYTHONIOENCODING"] = "utf-8"

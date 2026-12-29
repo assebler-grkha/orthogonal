@@ -9,6 +9,7 @@ def test_defaults() -> None:
     assert settings.confirm_mode == "dangerous"
     assert settings.conversation_limit == 5
     assert settings.tts_provider == "sapi"
+    assert settings.notify is True
 
 
 def test_load_missing_returns_defaults(tmp_path) -> None:

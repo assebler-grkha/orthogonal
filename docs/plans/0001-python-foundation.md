@@ -38,9 +38,13 @@
 ## Следующие фазы (после основы)
 
 ### Фаза 5 — Плагин OpenCode
-- Сделано в `.opencode/plugins/orthogonal/index.ts`: запуск sidecar, `/orto`, `/orto-voice`, глобальный хоткей, `opencode.fast_answer`, `opencode.action` (служебная сессия), `ui.confirm` (`permission.assert`).
-- Осталось: пилюля, настройки через `get_settings` / `set_settings`, живая проверка action/confirm.
+- Сделано в `.opencode/plugins/orthogonal/index.ts`: запуск sidecar, `/orto`, `/orto-voice`, глобальный хоткей, `opencode.fast_answer`, `opencode.action` (служебная сессия), `ui.confirm` (`permission.assert`); ответы/статусы не пишутся в основную сессию (убрано `session.synthetic`), показываются Windows-тостами (`orthogonal/notifier.py`) и TTS.
+- Осталось: пилюля, настройки через `get_settings` / `set_settings`, живая проверка `ui.confirm`.
 - Подключение к `~/.config/opencode/opencode.json` (после явной просьбы).
+
+### Внешние провайдеры как «мозг» (запрос владельца)
+- Настройка URL сервера (например, OmniRoute), API-ключа и модели; возможно несколько провайдеров и маршрутизация всех запросов ассистента.
+- Решить: использовать провайдеры, настроенные в OpenCode, или прямые OpenAI-совместимые вызовы sidecar/плагина; учесть, что действия с инструментами/MCP всё равно требуют контекста OpenCode.
 
 ### Фаза 6 — Wake word «Орто»
 - Сбор датасета и обучение модели на GPU владельца.

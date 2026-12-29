@@ -25,6 +25,7 @@ class Settings:
     hotkey: str = "Ctrl+Alt+Space"
     hex_path: str = DEFAULT_HEX_PATH
     speak: bool = True
+    notify: bool = True
     tts_provider: str = "sapi"
     tts_voice: str = ""
     tts_rate: int = 0
