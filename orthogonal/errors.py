@@ -13,6 +13,10 @@ class TtsError(OrthogonalError):
     """Text-to-speech provider failed."""
 
 
+class ProviderError(OrthogonalError):
+    """External LLM provider failed."""
+
+
 class ToolError(OrthogonalError):
     """Tool call failed."""
 

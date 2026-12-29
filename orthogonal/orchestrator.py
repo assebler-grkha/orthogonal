@@ -12,6 +12,7 @@ from orthogonal.bridge import Bridge
 from orthogonal.config import Settings
 from orthogonal.errors import SttError, ToolError
 from orthogonal.memory import ConversationMemory
+from orthogonal.providers import build_messages, chat_completion, find_provider
 from orthogonal.router import decide_route
 from orthogonal.state import Phase, State
 from orthogonal.stt.base import SttProvider
@@ -85,7 +86,15 @@ class Orchestrator:
         try:
             history = self.memory.snapshot()
             if route == "fast":
-                reply = await self.bridge.fast_answer(text, history)
+                provider = (
+                    find_provider(self.settings.providers, self.settings.active_provider)
+                    if self.settings.active_provider != "opencode"
+                    else None
+                )
+                if provider is not None:
+                    reply = await chat_completion(provider, build_messages(text, history))
+                else:
+                    reply = await self.bridge.fast_answer(text, history)
             else:
                 self.state.set_phase(Phase.ACTING)
                 await self._emit()

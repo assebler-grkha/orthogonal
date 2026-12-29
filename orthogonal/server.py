@@ -16,6 +16,7 @@ from orthogonal.notifier import StateNotifications
 from orthogonal.orchestrator import Orchestrator
 from orthogonal.protocol import ERR_BUSY, JSON, RpcError, ready_params
 from orthogonal.rpc import JsonRpcPeer
+from orthogonal.settings_server import SettingsWebService, public_settings
 from orthogonal.stt.hex import HexStt
 from orthogonal.tools.registry import ToolRegistry
 from orthogonal.tools.windows import register_windows_tools
@@ -44,6 +45,7 @@ class OrthogonalServer:
         self._hotkey_listener: HotkeyListener | None = None
         self._notifier = notifier
         self._pill = pill
+        self._settings_server: SettingsWebService | None = None
         self._state_notifications = StateNotifications(notifier) if notifier is not None else None
         self.tools = tools if tools is not None else ToolRegistry()
         if not self.tools.list():
@@ -77,6 +79,7 @@ class OrthogonalServer:
         peer.register("get_state", lambda _p: self.orchestrator.snapshot())
         peer.register("get_settings", lambda _p: {"settings": self.settings.to_dict()})
         peer.register("set_settings", self._set_settings)
+        peer.register("settings.open", self._open_settings)
         peer.register("ask", self._ask)
         peer.register("start_listening", lambda _p: self.orchestrator.start_listening())
         peer.register("stop_listening", lambda _p: self.orchestrator.stop_listening())
@@ -88,10 +91,7 @@ class OrthogonalServer:
     def _ping(self, _params: JSON) -> JSON:
         return {"pong": True, "version": __version__}
 
-    async def _set_settings(self, params: JSON) -> JSON:
-        patch = params.get("patch")
-        if not isinstance(patch, dict):
-            raise RpcError(-32602, "patch должен быть объектом")
+    def _apply_settings_patch(self, patch: dict[str, Any]) -> Settings:
         new_settings = update_settings(self.settings, patch)
         try:
             save_settings(new_settings, self.settings_path)
@@ -107,7 +107,39 @@ class OrthogonalServer:
                 self._pill.set_hotkey(new_settings.hotkey)
             except Exception as err:  # noqa: BLE001 - pill must not break settings updates
                 log.warning("Pill settings update failed: %s", err)
+        return new_settings
+
+    async def _set_settings(self, params: JSON) -> JSON:
+        patch = params.get("patch")
+        if not isinstance(patch, dict):
+            raise RpcError(-32602, "patch должен быть объектом")
+        new_settings = self._apply_settings_patch(patch)
         return {"settings": new_settings.to_dict()}
+
+    def _apply_settings_from_web(self, patch: dict[str, Any]) -> Settings:
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            raise RuntimeError("Sidecar ещё не запущен")
+        import concurrent.futures
+
+        future: concurrent.futures.Future[Settings] = concurrent.futures.Future()
+
+        def apply() -> None:
+            try:
+                future.set_result(self._apply_settings_patch(patch))
+            except Exception as err:  # noqa: BLE001 - report failure back to HTTP thread
+                future.set_exception(err)
+
+        loop.call_soon_threadsafe(apply)
+        return future.result(timeout=10.0)
+
+    async def _open_settings(self, _params: JSON) -> JSON:
+        import webbrowser
+
+        if self._settings_server is None:
+            self._settings_server = SettingsWebService(lambda: self.settings, self._apply_settings_from_web)
+        webbrowser.open(self._settings_server.url)
+        return {"ok": True, "url": self._settings_server.url, "settings": public_settings(self.settings)}
 
     async def _ask(self, params: JSON) -> JSON:
         text = params.get("text")
@@ -188,3 +220,6 @@ class OrthogonalServer:
         pill_close = getattr(self._pill, "close", None)
         if callable(pill_close):
             pill_close()
+        if self._settings_server is not None:
+            self._settings_server.close()
+            self._settings_server = None

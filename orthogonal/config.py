@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +36,8 @@ class Settings:
     silero_voice: str = "baya"
     confirm_mode: str = "dangerous"
     pill_animation: str = "dots"
+    active_provider: str = "opencode"
+    providers: list[dict[str, Any]] = field(default_factory=list)
     conversation_limit: int = 5
     log_level: str = "info"
 
@@ -68,7 +70,40 @@ class Settings:
                 except (TypeError, ValueError):
                     continue
             values[key] = value
+        providers = _clean_providers(values.get("providers"))
+        values["providers"] = providers
+        provider_ids = {provider["id"] for provider in providers}
+        active = values.get("active_provider")
+        if active is None:
+            values["active_provider"] = "opencode"
+        elif active != "opencode" and active not in provider_ids:
+            log.warning("Unknown active_provider %r; using opencode", active)
+            values["active_provider"] = "opencode"
         return cls(**values)
+
+
+def _clean_providers(raw: Any) -> list[dict[str, str]]:
+    if not isinstance(raw, list):
+        return []
+    result: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for index, item in enumerate(raw[:20]):
+        if not isinstance(item, dict):
+            continue
+        provider_id = str(item.get("id") or f"provider-{index + 1}").strip()
+        if provider_id == "opencode" or provider_id in seen:
+            continue
+        seen.add(provider_id)
+        result.append(
+            {
+                "id": provider_id,
+                "name": str(item.get("name") or provider_id).strip(),
+                "base_url": str(item.get("base_url") or "").strip(),
+                "api_key": str(item.get("api_key") or "").strip(),
+                "model": str(item.get("model") or "").strip(),
+            }
+        )
+    return result
 
 
 def default_config_path() -> Path:

@@ -18,6 +18,9 @@ orthogonal = "orthogonal.__main__:main"
 [tool.setuptools.packages.find]
 include = ["orthogonal*"]
 
+[tool.setuptools.package-data]
+orthogonal = ["settings_page.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

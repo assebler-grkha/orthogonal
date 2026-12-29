@@ -46,3 +46,33 @@ def test_pill_animation_is_validated() -> None:
     for value in ("line", "dots", "border", "sonar", "orb"):
         assert Settings.from_dict({"pill_animation": value}).pill_animation == value
     assert Settings.from_dict({"pill_animation": "unknown"}).pill_animation == "dots"
+
+
+def test_providers_are_validated_and_active_falls_back() -> None:
+    settings = Settings.from_dict(
+        {
+            "active_provider": "p1",
+            "providers": [
+                {
+                    "id": "p1",
+                    "name": " Omni ",
+                    "base_url": " http://x/v1 ",
+                    "api_key": " key ",
+                    "model": " m ",
+                },
+                {"id": "opencode", "name": "ignored"},
+            ],
+        }
+    )
+    assert settings.active_provider == "p1"
+    assert settings.providers == [
+        {
+            "id": "p1",
+            "name": "Omni",
+            "base_url": "http://x/v1",
+            "api_key": "key",
+            "model": "m",
+        }
+    ]
+    fallback = Settings.from_dict({"active_provider": "missing", "providers": []})
+    assert fallback.active_provider == "opencode"

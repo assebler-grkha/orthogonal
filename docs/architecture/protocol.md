@@ -11,6 +11,7 @@
 | `get_state` | `{}` | снимок состояния (`phase`, `turn_id`, `user_text`, `reply_text`, `partial`, `route`, `error`, `permission`) |
 | `get_settings` | `{}` | `{settings}` |
 | `set_settings` | `{patch: {...}}` | `{settings}` (неизвестные ключи игнорируются) |
+| `settings.open` | `{}` | `{ok: bool, url: string}` — поднимает локальную страницу настроек и открывает её в браузере |
 | `ask` | `{text: string, mode?: "auto"\|"fast"\|"action"}` | `{ok: bool, route?: string, turn?: int, error?: string}` |
 | `start_listening` | `{}` | `{ok: bool}` — старт записи (хоткей/кнопка) |
 | `stop_listening` | `{}` | `{ok: bool}` — стоп записи и отправка в пайплайн |

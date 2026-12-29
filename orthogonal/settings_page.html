@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Настройки Orthogonal</title>
+<style>
+:root { color-scheme: dark; --bg:#161616; --card:#242424; --surface:#2e2e2e; --line:#ffffff18;
+  --text:#f2f2f2; --muted:#aeaeae; --accent:#3b5cf6; --accent-soft:#a2bcff; --green:#6bd586; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI",system-ui,sans-serif; font-size:14px; }
+main { max-width:1040px; margin:0 auto; padding:40px 24px 80px; }
+header { display:flex; align-items:center; justify-content:space-between; margin-bottom:32px; }
+.brand { display:flex; align-items:center; gap:14px; }
+.mark { width:40px; height:40px; border-radius:12px; background:var(--text); position:relative; }
+.mark:before, .mark:after { content:""; position:absolute; background:var(--bg); border-radius:4px; }
+.mark:before { left:9px; top:16px; width:22px; height:8px; }
+.mark:after { left:16px; top:9px; width:8px; height:22px; }
+h1 { font-size:22px; margin:0; font-weight:600; }
+.sub { color:var(--muted); font-size:12px; margin-top:4px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:24px; margin-bottom:20px; }
+.card h2 { font-size:15px; margin:0 0 4px; font-weight:600; }
+.card p.hint { color:var(--muted); font-size:12px; margin:0 0 18px; line-height:1.45; }
+.grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 24px; }
+label.field { display:flex; flex-direction:column; gap:7px; color:var(--muted); font-size:12px; }
+label.check { display:flex; align-items:center; gap:10px; color:var(--text); font-size:13px; padding-top:18px; }
+input, select { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line);
+  border-radius:10px; padding:9px 11px; font:inherit; outline:none; }
+input:focus, select:focus { border-color:var(--accent); }
+input[type=checkbox] { width:16px; height:16px; accent-color:var(--accent); padding:0; }
+.row { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 0; border-top:1px solid var(--line); }
+.row:first-child { border-top:0; }
+.row-title { font-size:13px; font-weight:600; }
+.row-desc { font-size:12px; color:var(--muted); margin-top:3px; line-height:1.4; }
+button { font:inherit; cursor:pointer; border-radius:10px; padding:9px 14px; border:1px solid var(--line);
+  background:var(--surface); color:var(--text); }
+button:hover { border-color:#ffffff30; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+button.primary:hover { background:#4b6bf8; }
+button.ghost { background:transparent; }
+button.danger { color:#ffb4b4; background:transparent; padding:6px 10px; }
+.provider { border:1px solid var(--line); border-radius:14px; padding:16px; margin-top:14px; background:var(--bg); }
+.provider-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+.provider-head strong { font-size:13px; }
+.provider .grid { gap:12px 16px; }
+.actions { display:flex; align-items:center; gap:14px; margin-top:8px; }
+.status { color:var(--muted); font-size:12px; }
+.status.ok { color:var(--green); }
+.status.err { color:#ffb4b4; }
+.provider-actions { display:flex; gap:10px; align-items:center; margin-top:16px; }
+.chip { display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); border:1px solid var(--line);
+  border-radius:999px; padding:4px 9px; }
+@media (max-width:720px) { .grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><div class="mark"></div><div><h1>Настройки Orthogonal</h1><div class="sub">Голосовой ассистент · OpenCode</div></div></div>
+    <span class="chip">только локально</span>
+  </header>
+
+  <form id="form">
+    <section class="card">
+      <h2>Голос и пилюля</h2>
+      <p class="hint">Выберите анимацию, хоткей и поведение голосового ввода.</p>
+      <div class="grid">
+        <label class="field">Анимация пилюли
+          <select id="pill_animation">
+            <option value="line">line · живая линия</option>
+            <option value="dots">dots · волна из точек</option>
+            <option value="border">border · живой контур</option>
+            <option value="sonar">sonar · сонар</option>
+            <option value="orb">orb · орб</option>
+          </select>
+        </label>
+        <label class="field">Хоткей записи
+          <input id="hotkey" placeholder="Ctrl+Alt+Space" autocomplete="off">
+        </label>
+        <label class="field">Режим маршрутизации
+          <select id="mode">
+            <option value="auto">auto · вопрос → быстрый ответ, действие → OpenCode</option>
+            <option value="fast">fast · только быстрые ответы</option>
+            <option value="action">action · всегда действие через OpenCode</option>
+          </select>
+        </label>
+        <label class="field">Подтверждение инструментов
+          <select id="confirm_mode">
+            <option value="dangerous">dangerous · только опасные</option>
+            <option value="all">all · всегда</option>
+            <option value="never">never · никогда</option>
+          </select>
+        </label>
+        <label class="field">Память, реплик
+          <input id="conversation_limit" type="number" min="1" max="50">
+        </label>
+        <div></div>
+        <label class="check"><input id="speak" type="checkbox"> Озвучивать ответы</label>
+        <label class="check"><input id="notify" type="checkbox"> Уведомления, когда пилюля выключена</label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Провайдер ответов</h2>
+      <p class="hint">OpenCode — текущая модель OpenCode. Внешний провайдер — любой OpenAI-совместимый сервер
+        (например, OmniRoute): быстрые вопросы идут через него. Действия с инструментами OpenCode по-прежнему выполняет OpenCode.</p>
+      <label class="field">Активный провайдер
+        <select id="active_provider"></select>
+      </label>
+      <div id="providers"></div>
+      <div class="provider-actions">
+        <button type="button" id="add-provider" class="ghost">+ Добавить провайдера</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>TTS</h2>
+      <p class="hint">Синтез речи. Для SAPI пустой голос — автоматический русский голос.</p>
+      <div class="grid">
+        <label class="field">Провайдер
+          <select id="tts_provider">
+            <option value="sapi">sapi · Windows</option>
+            <option value="piper">piper</option>
+            <option value="silero">silero</option>
+            <option value="none">none · без озвучки</option>
+          </select>
+        </label>
+        <label class="field">Голос
+          <input id="tts_voice" placeholder="например, Microsoft Irina Desktop" autocomplete="off">
+        </label>
+        <label class="field">Скорость SAPI (-10..10)
+          <input id="tts_rate" type="number" min="-10" max="10">
+        </label>
+        <div></div>
+        <label class="field">Piper: путь к бинарнику
+          <input id="piper_path" autocomplete="off">
+        </label>
+        <label class="field">Piper: путь к модели
+          <input id="piper_model" autocomplete="off">
+        </label>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button class="primary" type="submit">Сохранить настройки</button>
+      <span id="status" class="status"></span>
+    </div>
+  </form>
+</main>
+<script>
+const token = new URLSearchParams(location.search).get("token") || "";
+const api = (path) => path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(token);
+const $ = (id) => document.getElementById(id);
+let state = null;
+
+function setValue(id, value) {
+  const el = $(id);
+  if (el.type === "checkbox") el.checked = Boolean(value);
+  else el.value = value ?? "";
+}
+
+function option(value, label) {
+  const el = document.createElement("option");
+  el.value = value; el.textContent = label; return el;
+}
+
+function renderActiveOptions(selected) {
+  const select = $("active_provider");
+  select.replaceChildren();
+  select.append(option("opencode", "OpenCode · модель из OpenCode"));
+  document.querySelectorAll(".provider").forEach((row) => {
+    const id = row.dataset.id;
+    const name = row.querySelector(".p-name").value.trim() || id;
+    const model = row.querySelector(".p-model").value.trim();
+    select.append(option(id, model ? `${name} · ${model}` : name));
+  });
+  select.value = selected || "opencode";
+  if (select.value !== (selected || "opencode")) select.value = "opencode";
+}
+
+function providerRow(p) {
+  const row = document.createElement("div");
+  row.className = "provider"; row.dataset.id = p.id;
+  row.innerHTML = `
+    <div class="provider-head"><strong>Провайдер</strong>
+      <button type="button" class="danger p-del">Удалить</button></div>
+    <div class="grid">
+      <label class="field">Название<input class="p-name" autocomplete="off"></label>
+      <label class="field">Модель<input class="p-model" placeholder="например, gpt-4o-mini" autocomplete="off"></label>
+      <label class="field">Base URL<input class="p-url" placeholder="http://server/v1" autocomplete="off"></label>
+      <label class="field">API ключ<input class="p-key" type="password" autocomplete="new-password"></label>
+    </div>`;
+  row.querySelector(".p-name").value = p.name || "";
+  row.querySelector(".p-model").value = p.model || "";
+  row.querySelector(".p-url").value = p.base_url || "";
+  const key = row.querySelector(".p-key");
+  key.placeholder = p.api_key_set ? "ключ сохранён — оставьте пустым" : "необязательно";
+  key.value = "";
+  row.querySelector(".p-del").addEventListener("click", () => {
+    const current = $("active_provider").value;
+    row.remove(); renderActiveOptions(current === p.id ? "opencode" : current);
+  });
+  row.querySelector(".p-name").addEventListener("input", () => renderActiveOptions($("active_provider").value));
+  row.querySelector(".p-model").addEventListener("input", () => renderActiveOptions($("active_provider").value));
+  return row;
+}
+
+function renderProviders(providers) {
+  const box = $("providers"); box.replaceChildren();
+  providers.forEach((p) => box.append(providerRow(p)));
+}
+
+async function load() {
+  const res = await fetch(api("/api/settings"));
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  state = await res.json();
+  ["pill_animation","hotkey","mode","confirm_mode","conversation_limit","speak","notify",
+   "tts_provider","tts_voice","tts_rate","piper_path","piper_model"].forEach((id) => setValue(id, state.settings[id]));
+  renderProviders(state.settings.providers || []);
+  renderActiveOptions(state.settings.active_provider);
+}
+
+$("add-provider").addEventListener("click", () => {
+  const id = "provider-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const row = providerRow({id, name:"", model:"", base_url:"", api_key_set:false});
+  $("providers").append(row);
+  renderActiveOptions($("active_provider").value);
+});
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const status = $("status");
+  status.className = "status"; status.textContent = "Сохранение…";
+  const providers = [...document.querySelectorAll(".provider")].map((row) => ({
+    id: row.dataset.id,
+    name: row.querySelector(".p-name").value.trim(),
+    model: row.querySelector(".p-model").value.trim(),
+    base_url: row.querySelector(".p-url").value.trim(),
+    api_key: row.querySelector(".p-key").value.trim(),
+  }));
+  const patch = {
+    pill_animation: $("pill_animation").value,
+    hotkey: $("hotkey").value.trim(),
+    mode: $("mode").value,
+    confirm_mode: $("confirm_mode").value,
+    conversation_limit: Number($("conversation_limit").value),
+    speak: $("speak").checked,
+    notify: $("notify").checked,
+    tts_provider: $("tts_provider").value,
+    tts_voice: $("tts_voice").value.trim(),
+    tts_rate: Number($("tts_rate").value),
+    piper_path: $("piper_path").value.trim(),
+    piper_model: $("piper_model").value.trim(),
+    active_provider: $("active_provider").value,
+    providers,
+  };
+  try {
+    const res = await fetch(api("/api/settings"), {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(patch)});
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+    state = data;
+    renderProviders(state.settings.providers || []);
+    renderActiveOptions(state.settings.active_provider);
+    status.className = "status ok"; status.textContent = "Сохранено — изменения применены";
+  } catch (err) {
+    status.className = "status err"; status.textContent = "Ошибка: " + err.message;
+  }
+});
+
+load().catch((err) => {
+  $("status").className = "status err";
+  $("status").textContent = "Не удалось загрузить настройки: " + err.message;
+});
+</script>
+</body>
+</html>

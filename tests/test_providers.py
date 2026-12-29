@@ -1,0 +1,67 @@
+from __future__ import annotations
+
+import json
+import urllib.request
+
+import pytest
+
+from orthogonal.providers import build_messages, chat_completion, chat_url, find_provider
+
+
+def test_chat_url_and_find_provider() -> None:
+    assert chat_url("http://127.0.0.1:9000/v1/") == "http://127.0.0.1:9000/v1/chat/completions"
+    assert chat_url("http://x/v1/chat/completions") == "http://x/v1/chat/completions"
+    providers = [{"id": "p1", "name": "Omni"}]
+    assert find_provider(providers, "p1") == providers[0]
+    assert find_provider(providers, "other") is None
+
+
+def test_build_messages_keeps_system_history_and_question() -> None:
+    messages = build_messages(
+        "вопрос",
+        [
+            {"role": "user", "text": "раньше"},
+            {"role": "assistant", "text": "ответ"},
+            {"role": "tool", "text": "игнор"},
+        ],
+    )
+    assert messages[0]["role"] == "system"
+    assert [item["role"] for item in messages[1:]] == ["user", "assistant", "user"]
+    assert messages[-1]["content"] == "вопрос"
+
+
+@pytest.mark.asyncio
+async def test_chat_completion_posts_openai_compatible_request(monkeypatch) -> None:
+    seen: dict = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self) -> bytes:
+            return json.dumps({"choices": [{"message": {"content": "Готово"}}]}).encode("utf-8")
+
+    def fake_urlopen(request, timeout):
+        seen["url"] = request.full_url
+        seen["timeout"] = timeout
+        seen["headers"] = dict(request.header_items())
+        seen["body"] = json.loads(request.data.decode("utf-8"))
+        return FakeResponse()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    provider = {
+        "id": "p1",
+        "name": "Omni",
+        "base_url": "http://127.0.0.1:9000/v1",
+        "api_key": "secret",
+        "model": "model-x",
+    }
+    reply = await chat_completion(provider, [{"role": "user", "content": "привет"}], timeout=5.0)
+    assert reply == "Готово"
+    assert seen["url"] == "http://127.0.0.1:9000/v1/chat/completions"
+    assert seen["headers"]["Authorization"] == "Bearer secret"
+    assert seen["body"]["model"] == "model-x"
+    assert seen["timeout"] == 5.0

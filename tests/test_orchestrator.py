@@ -87,6 +87,40 @@ async def test_listening_flow_sends_transcript_to_fast_path() -> None:
 
 
 @pytest.mark.asyncio
+async def test_external_provider_handles_fast_route(monkeypatch) -> None:
+    called: dict = {}
+
+    async def fake_chat(provider, messages):
+        called["provider"] = provider
+        called["messages"] = messages
+        return "ответ внешнего провайдера"
+
+    monkeypatch.setattr("orthogonal.orchestrator.chat_completion", fake_chat)
+    settings = Settings(
+        speak=False,
+        active_provider="p1",
+        providers=[
+            {
+                "id": "p1",
+                "name": "Omni",
+                "base_url": "http://127.0.0.1:9000/v1",
+                "api_key": "k",
+                "model": "model-x",
+            }
+        ],
+    )
+    bridge = FakeBridge()
+    orch = Orchestrator(settings, FakeStt(), FakeTts(), bridge)
+    started = await orch.ask("как дела?", "fast")
+    assert started["ok"] is True
+    await _wait_idle(orch)
+    assert called["provider"]["model"] == "model-x"
+    assert called["messages"][-1]["content"] == "как дела?"
+    assert bridge.fast == []
+    assert orch.snapshot()["reply_text"] == "ответ внешнего провайдера"
+
+
+@pytest.mark.asyncio
 async def test_toggle_listening_starts_and_stops() -> None:
     stt = FakeStt("как дела?")
     tts = FakeTts()

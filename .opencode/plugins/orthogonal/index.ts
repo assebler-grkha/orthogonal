@@ -272,6 +272,17 @@ export default Plugin.define({
           }
         },
       })
+      editor.add({
+        name: "orto-settings",
+        description: "Открыть настройки Orthogonal в браузере",
+        execute: async () => {
+          const opened = await request("settings.open", {}, 15000)
+          if (!isRecord(opened) || opened.ok !== true) {
+            const error = isRecord(opened) && typeof opened.error === "string" ? opened.error : "не удалось открыть настройки"
+            throw new Error(error)
+          }
+        },
+      })
     })
     return async () => {
       eventAbort.abort()
