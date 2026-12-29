@@ -38,6 +38,14 @@ def test_dot_wave_is_dense_and_animated() -> None:
     assert dot_wave(0.4) != dots
 
 
+def test_dot_wave_reacts_to_voice_level() -> None:
+    quiet = dot_wave(0.2, level=0.0)
+    loud = dot_wave(0.2, level=1.0)
+    assert not any(peak for *_rest, peak in quiet)
+    assert any(peak for *_rest, peak in loud)
+    assert sum(radius for _cx, _cy, radius, _peak in loud) > sum(radius for _cx, _cy, radius, _peak in quiet)
+
+
 def test_border_segments_follow_rounded_perimeter() -> None:
     width, height, radius = 746.0, 274.0, 47.0
     path = rounded_rect_points(width, height, radius)

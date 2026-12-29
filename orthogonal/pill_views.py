@@ -245,8 +245,7 @@ class PillViewsMixin:
         draw.ellipse((hx - core, hy - core, hx + core, hy + core), fill=(*ACCENT_LIGHT, 255))
 
     def _draw_dots(self, draw: ImageDraw.ImageDraw, elapsed: float, level: float) -> None:
-        size = (0.76 + 0.64 * level) * min(1.0, VIEW_H / 48.0)
-        for index, (cx, cy, radius, peak) in enumerate(dot_wave(elapsed, VIEW_W, VIEW_H)):
+        for index, (cx, cy, radius, peak) in enumerate(dot_wave(elapsed, VIEW_W, VIEW_H, level=level)):
             column, row = index % DOT_COLUMNS, index // DOT_COLUMNS
             dx = min(column, DOT_COLUMNS - 1 - column)
             dy = min(row, DOT_ROWS - 1 - row)
@@ -254,7 +253,7 @@ class PillViewsMixin:
                 continue
             px = (VIEW_X + cx) * SCALE
             py = (VIEW_Y + cy) * SCALE
-            r = max(0.8, radius * size) * SCALE
+            r = max(0.8, radius) * SCALE
             color = ACCENT_LIGHT if peak else ACCENT_MID
             draw.ellipse((px - r, py - r, px + r, py + r), fill=(*color, 255))
 

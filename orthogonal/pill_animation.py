@@ -48,14 +48,17 @@ def dot_wave(
     height: float = VIS_HEIGHT,
     columns: int = DOT_COLUMNS,
     rows: int = DOT_ROWS,
+    level: float = 1.0,
 ) -> list[tuple[float, float, float, bool]]:
-    """Return (cx, cy, radius, is_peak) for the dense dot-wave animation."""
+    """Return (cx, cy, radius, is_peak) for the voice-reactive dot wave."""
     margin_x = 8.0
     spacing_x = (width - 2 * margin_x) / max(1, columns - 1)
     margin_y = 8.0
     spacing_y = (height - 2 * margin_y) / max(1, rows - 1)
     base = [_row_value(_DOT_BASE, row, rows) for row in range(rows)]
     amp = [_row_value(_DOT_AMP, row, rows) for row in range(rows)]
+    loudness = max(0.0, min(1.0, level))
+    energy = 0.28 + 0.72 * loudness
     dots: list[tuple[float, float, float, bool]] = []
     for row in range(rows):
         cy = margin_y + row * spacing_y
@@ -63,9 +66,10 @@ def dot_wave(
         for col in range(columns):
             cx = margin_x + col * spacing_x
             phase = 2 * math.pi * (2.2 * col / max(1, columns - 1) - t / DOT_PERIOD) + row_shift
-            crest = (0.5 + 0.5 * math.sin(phase)) ** 2
-            radius = base[row] + amp[row] * crest
-            dots.append((cx, cy, radius, crest > 0.55))
+            raw_crest = (0.5 + 0.5 * math.sin(phase)) ** 2
+            radius = base[row] * 0.75 + amp[row] * raw_crest * energy
+            peak = raw_crest > 0.55 and loudness > 0.12
+            dots.append((cx, cy, radius, peak))
     return dots
 
 
