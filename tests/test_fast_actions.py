@@ -18,6 +18,27 @@ def test_volume_media_commands() -> None:
     assert parse_fast_action("выключи звук").args["action"] == "mute"  # type: ignore[union-attr]
 
 
+def test_volume_down_variants_and_percent_steps() -> None:
+    for phrase in (
+        "Орто, понизь громкость",
+        "Орто, прикрути звук",
+        "Орто, громкость пониже",
+        "убавить громкость",
+        "сделай чуть потише",
+    ):
+        action = parse_fast_action(phrase)
+        assert action is not None, phrase
+        assert action.tool == "media_key"
+        assert action.args["action"] == "volume_down"
+        assert action.args["steps"] == 5
+    percent = parse_fast_action("Орто, снизь громкость на 20 процентов")
+    assert percent is not None
+    assert percent.args == {"action": "volume_down", "steps": 10}
+    percent_symbol = parse_fast_action("уменьши громкость на 30%")
+    assert percent_symbol is not None
+    assert percent_symbol.args == {"action": "volume_down", "steps": 15}
+
+
 def test_open_url_and_site_alias(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("orthogonal.fast_actions.resolve_app", lambda _name: None)
     url = parse_fast_action("открой https://example.com/page?x=1")

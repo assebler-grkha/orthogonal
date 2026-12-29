@@ -18,6 +18,7 @@ import numpy as np
 from orthogonal.audio_level import clear_output_envelope, publish_output_envelope, wav_envelope
 from orthogonal.config import default_config_path
 from orthogonal.errors import TtsError
+from orthogonal.tts.russian import normalize_for_silero
 from orthogonal.tts.text import clean_for_speech
 
 log = logging.getLogger(__name__)
@@ -102,8 +103,11 @@ class SileroTts:
         model = self._load_model()
         import torch
 
+        speakable = normalize_for_silero(text)
+        if not speakable:
+            raise TtsError("Silero TTS: пустой текст после нормализации")
         with torch.no_grad():
-            audio = model.apply_tts(text=text, speaker=self._voice, sample_rate=SAMPLE_RATE)
+            audio = model.apply_tts(text=speakable, speaker=self._voice, sample_rate=SAMPLE_RATE)
         if hasattr(audio, "detach"):
             samples = audio.detach().cpu().numpy()
         else:

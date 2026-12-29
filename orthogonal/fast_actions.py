@@ -73,14 +73,20 @@ _DOMAIN_RE = re.compile(
     re.IGNORECASE,
 )
 _VOLUME_UP_RE = re.compile(
-    r"^(?:(?:сделай|поставь)\s+)?(?:громче|погромче|звук\s+(?:громче|погромче)|"
-    r"громкость\s+(?:выше|больше|плюс|вверх|погромче)|"
-    r"(?:увеличь|прибавь|добавь|подними)\s+(?:громкость|звук)|volume\s+up|louder)$"
+    r"^(?:(?:сделай|поставь|давай|можешь)\s+)?(?:(?:чуть|немного|слегка)\s+)?"
+    r"(?:громче|погромче|звук\s+(?:громче|погромче|выше|побольше)|"
+    r"громкость\s+(?:выше|больше|плюс|вверх|погромче|побольше)|"
+    r"(?:увеличь|увеличить|прибавь|прибавить|добавь|добавить|подними|поднять|заверни|завернуть)"
+    r"\s+(?:громкость|звук)|volume\s+up|louder)"
+    r"(?:\s+на\s+\d+\s*(?:%|процент(?:а|ов)?))?$"
 )
 _VOLUME_DOWN_RE = re.compile(
-    r"^(?:(?:сделай|поставь)\s+)?(?:тише|потише|звук\s+(?:тише|потише)|"
-    r"громкость\s+(?:ниже|меньше|минус|вниз|потише)|"
-    r"(?:уменьши|убавь|сбавь|снизь)\s+(?:громкость|звук)|volume\s+down|quieter)$"
+    r"^(?:(?:сделай|поставь|давай|можешь)\s+)?(?:(?:чуть|немного|слегка)\s+)?"
+    r"(?:тише|потише|звук\s+(?:тише|потише|ниже|поменьше)|"
+    r"громкость\s+(?:ниже|меньше|минус|вниз|потише|пониже|поменьше)|"
+    r"(?:уменьши|уменьшить|убавь|убавить|сбавь|сбавить|снизь|снизить|понизь|понизить|"
+    r"прикрути|прикрутить|убери|убрать)\s+(?:громкость|звук)|volume\s+down|quieter)"
+    r"(?:\s+на\s+\d+\s*(?:%|процент(?:а|ов)?))?$"
 )
 _PLAY_RE = re.compile(r"^(?:плей|play|продолжи(?:\s+музыку)?|возобнови(?:\s+(?:музыку|воспроизведение))?)$")
 _PLAY_MUSIC_RE = re.compile(r"^(?:включи|запусти)\s+музыку$")
@@ -118,11 +124,25 @@ def _clean_command(text: str, strip_trailing: bool = True) -> str:
     return value
 
 
+def _volume_steps(lower: str) -> int:
+    match = re.search(r"на\s+(\d+)\s*(%|процент)", lower)
+    if match is None:
+        return 5
+    amount = int(match.group(1))
+    is_percent = match.group(2).startswith(("%", "процент"))
+    steps = round(amount / 2) if is_percent else amount
+    return max(1, min(20, steps))
+
+
 def _media_action(lower: str) -> FastAction | None:
     if _VOLUME_UP_RE.fullmatch(lower):
-        return FastAction("media_key", {"action": "volume_up", "steps": 5}, "Сделал громче")
+        return FastAction(
+            "media_key", {"action": "volume_up", "steps": _volume_steps(lower)}, "Сделал громче"
+        )
     if _VOLUME_DOWN_RE.fullmatch(lower):
-        return FastAction("media_key", {"action": "volume_down", "steps": 5}, "Сделал тише")
+        return FastAction(
+            "media_key", {"action": "volume_down", "steps": _volume_steps(lower)}, "Сделал тише"
+        )
     if re.fullmatch(
         r"(?:(?:выключи|отключи|убери)\s+(?:звук|громкость|звука))|заглуши|без звука|mute", lower
     ):

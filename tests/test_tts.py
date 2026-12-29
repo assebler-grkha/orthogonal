@@ -93,6 +93,20 @@ def test_silero_synthesizes_audio_with_fake_model(monkeypatch, tmp_path) -> None
         assert wav.getnframes() == 4800
 
 
+def test_silero_normalizes_numbers_percent_and_latin(monkeypatch) -> None:
+    tts = SileroTts()
+    calls: list[str] = []
+
+    class FakeModel:
+        def apply_tts(self, *, text: str, speaker: str, sample_rate: int) -> np.ndarray:
+            calls.append(text)
+            return np.ones(480, dtype=np.float32) * 0.1
+
+    monkeypatch.setattr(tts, "_load_model", lambda: FakeModel())
+    tts._synthesize("Скидка 25% на Windows, версия 3.5")
+    assert calls == ["Скидка двадцать пять процентов на Виндовс, версия три целых пять десятых"]
+
+
 @pytest.mark.asyncio
 async def test_silero_unknown_model_raises() -> None:
     with pytest.raises(TtsError):
