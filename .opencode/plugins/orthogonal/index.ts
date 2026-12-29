@@ -266,6 +266,9 @@ export default Plugin.define({
       throw new Error("Таймаут ожидания ответа ассистента")
     }
 
+    // Start eagerly so the global hotkey works before the first slash command.
+    ensureSidecar()
+
     void (async () => {
       try {
         for await (const event of ctx.event.subscribe({ types: ["session.viewed"], signal: eventAbort.signal })) {
