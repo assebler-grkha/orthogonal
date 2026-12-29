@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from orthogonal.audio_level import MicLevelMonitor
+from orthogonal.pill_theme import MARGIN
 from orthogonal.pill_win32 import (
     AC_SRC_ALPHA,
     AC_SRC_OVER,
@@ -28,6 +29,7 @@ from orthogonal.pill_win32 import (
     SW_SHOWNOACTIVATE,
     ULW_ALPHA,
     WM_CLOSE,
+    WM_NCHITTEST,
     WM_LBUTTONDOWN,
     WM_LBUTTONUP,
     WM_MOUSEMOVE,
@@ -278,6 +280,13 @@ class PillWindow:
 
     def _wndproc(self, hwnd: int, msg: int, wparam: int, lparam: int) -> int:
         try:
+            if msg == WM_NCHITTEST:
+                screen_x, screen_y = self._coords(lparam)
+                local_x = screen_x - self._x
+                local_y = screen_y - self._y
+                if MARGIN <= local_x < self._win_w - MARGIN and MARGIN <= local_y < self._win_h - MARGIN:
+                    return 1  # HTCLIENT: the pill receives clicks and drags
+                return -1  # HTTRANSPARENT: shadow clicks pass through
             if msg == WM_LBUTTONDOWN:
                 self._mouse_down(lparam)
             elif msg == WM_MOUSEMOVE:

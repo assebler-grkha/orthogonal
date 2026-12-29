@@ -30,13 +30,14 @@ def line_waves(
 ) -> list[list[Point]]:
     """Return three layered sine waves for the 'line' animation."""
     center = height / 2
+    scale = height / VIS_HEIGHT
     waves: list[list[Point]] = []
     for amplitude, offset, period in _LINE_SPECS:
         points: list[Point] = []
         for index in range(samples + 1):
             x = width * index / samples
             angle = 2 * math.pi * (LINE_CYCLES * x / width - t / period) + offset
-            points.append((x, center + amplitude * math.sin(angle)))
+            points.append((x, center + amplitude * scale * math.sin(angle)))
         waves.append(points)
     return waves
 

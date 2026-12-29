@@ -7,6 +7,7 @@ import ctypes.wintypes as wt
 from types import SimpleNamespace
 
 WM_CLOSE = 0x0010
+WM_NCHITTEST = 0x0084
 WM_LBUTTONDOWN = 0x0201
 WM_MOUSEMOVE = 0x0200
 WM_LBUTTONUP = 0x0202
