@@ -2,7 +2,7 @@
 
 - **Дата:** 2026-12-29
 - **Текущая фаза:** основа Python готова (фазы 1–4 плана) + доработки Python; плагин OpenCode (фаза 5): `/orto <вопрос>`, голосовой ввод `/orto-voice` + глобальный хоткей `Ctrl+Alt+Space`; консольные окна дочерних процессов скрыты; ответы и статусы Орто больше не пишутся в основную сессию через `session.synthetic` (это ввод модели, он будил агента), а показываются Windows-тостами и озвучиваются.
-- **Проверка:** `python -m pytest` → 55 passed; `ruff check .` → чисто; `aislop_scan` → 100/100 (0 замечаний); плагин проверен `tsc --noEmit` и Node-смоуком с живым sidecar (`no-synthetic-test.ts`: `/orto` и `/orto-voice` не вызывают `session.synthetic`); PowerShell-тост из `orthogonal/notifier.py` проверен запуском (exit 0). Ранее подтверждены владельцем: SAPI-озвучка (Microsoft Irina), живой `/orto-voice` с реальной речью, голосовое действие `opencode.action` («Калькулятор открыт»), отсутствие консольных окон.
+- **Проверка:** `python -m pytest` → 56 passed; `ruff check .` → чисто; `aislop_scan` → 100/100 (0 замечаний); плагин проверен `tsc --noEmit` и Node-смоуком с живым sidecar (`no-synthetic-test.ts`: `/orto` не вызывает `session.synthetic`); PowerShell-тост из `orthogonal/notifier.py` проверен запуском (exit 0). Ранее подтверждены владельцем: SAPI-озвучка (Microsoft Irina), живой `/orto-voice` с реальной речью, голосовое действие `opencode.action` («Калькулятор открыт»), отсутствие консольных окон. Исправлено: `Orchestrator.shutdown` отменяет активную Hex-диктовку (инцидент: тестовый `/orto-voice` оставил запись включённой; сессия отменена через `hex dictation cancel --json`).
 - **Git:** ветка `main`, remote `origin` = `https://github.com/assebler-grkha/orthogonal.git`, первый коммит запушен (репозиторий на GitHub в формате SHA-256).
 
 ## Что уже работает
@@ -60,7 +60,7 @@
 ## Полезные команды и факты
 
 ```bash
-python -m pytest            # 55 тестов
+python -m pytest            # 56 тестов
 ruff check .                # линтер
 python -m orthogonal serve  # sidecar (JSON-RPC stdio; логи в stderr)
 ```

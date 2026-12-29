@@ -170,6 +170,17 @@ async def test_cancel_while_listening_cancels_dictation() -> None:
 
 
 @pytest.mark.asyncio
+async def test_shutdown_while_listening_cancels_dictation() -> None:
+    stt = FakeStt()
+    tts = FakeTts()
+    orch = Orchestrator(Settings(), stt, tts, FakeBridge())
+    await orch.start_listening()
+    await orch.shutdown()
+    assert stt.cancelled == 1
+    assert tts.stopped == 1
+
+
+@pytest.mark.asyncio
 async def test_busy_rejects_second_ask() -> None:
     class SlowBridge(FakeBridge):
         async def fast_answer(self, text: str, history: list[dict[str, str]]) -> str:

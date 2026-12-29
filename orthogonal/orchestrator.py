@@ -216,6 +216,9 @@ class Orchestrator:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._task
+        if self.state.phase == Phase.LISTENING.value:
+            with contextlib.suppress(Exception):
+                await self.stt.cancel_dictation()
         with contextlib.suppress(Exception):
             await self.tts.stop()
 

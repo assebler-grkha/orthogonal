@@ -41,5 +41,5 @@ Inherits: global user_rules (3-Tier Search, deja, No Greedy Reads, context-mode,
 
 <!-- ZONE: DYNAMIC: FOCUS: START -->
 ## Current Focus
-- Основа Python готова (55 тестов, aislop 100), плагин OpenCode работает (`/orto`, `/orto-voice` + глобальный хоткей, SAPI Irina, `opencode.action` живьём, `ui.confirm` на mock), ответы/статусы — Windows-тосты + TTS без `session.synthetic`; старт продолжения — `docs/progress.md`. Следующее: пилюля/настройки, живой `ui.confirm`, сторонние провайдеры (OmniRoute: URL/API-ключ/модель), wake word «Орто» на GPU, TTS (VoiceStudio/OmniVoice).
+- Основа Python готова (56 тестов, aislop 100), плагин OpenCode работает (`/orto`, `/orto-voice` + глобальный хоткей, SAPI Irina, `opencode.action` живьём, `ui.confirm` на mock), ответы/статусы — Windows-тосты + TTS без `session.synthetic`; shutdown отменяет активную диктовку; старт продолжения — `docs/progress.md`. Следующее: пилюля (заменить PowerShell-тосты), настройки, живой `ui.confirm`, сторонние провайдеры (OmniRoute: URL/API-ключ/модель), wake word «Орто» на GPU, TTS (VoiceStudio/OmniVoice).
 <!-- ZONE: DYNAMIC: FOCUS: END -->
