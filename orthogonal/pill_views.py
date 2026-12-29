@@ -216,9 +216,11 @@ class PillViewsMixin:
             painter(draw, elapsed, level)
 
     def _draw_line(self, draw: ImageDraw.ImageDraw, elapsed: float, level: float) -> None:
-        colors = (ACCENT, ACCENT_MID, ACCENT_LIGHT)
+        base_colors = (ACCENT, ACCENT_MID, ACCENT_LIGHT)
+        energy = 0.28 + 0.72 * level
+        brightness = 0.32 + 0.68 * level
+        colors = tuple(_blend(SURFACE, color, brightness) for color in base_colors)
         widths = (1.6, 1.8, 2.2)
-        energy = 0.7 + 0.52 * level
         center = VIEW_H / 2
         waves = line_waves(elapsed, VIEW_W, VIEW_H)
         for points, color, line_width in zip(waves, colors, widths, strict=True):
@@ -227,24 +229,28 @@ class PillViewsMixin:
             ]
             draw.line(
                 scaled,
-                fill=(*color, 255),
-                width=round((line_width + 0.35 * level) * SCALE),
+                fill=color,
+                width=max(1, round((line_width * (0.65 + 0.45 * level)) * SCALE)),
                 joint="curve",
             )
         front = waves[-1]
-        speed = 90.0 + 130.0 * level
+        speed = 70.0 + 150.0 * level
         index = round(((elapsed * speed) % VIEW_W) / VIEW_W * (len(front) - 1))
         hx = (VIEW_X + front[index][0]) * SCALE
         hy = (VIEW_Y + center + (front[index][1] - center) * energy) * SCALE
-        halo = (2.8 + 1.3 * level) * SCALE
-        core = (1.4 + 0.7 * level) * SCALE
+        halo = (2.0 + 2.0 * level) * SCALE
+        core = (1.0 + 1.0 * level) * SCALE
         draw.ellipse(
             (hx - halo, hy - halo, hx + halo, hy + halo),
-            fill=_blend(SURFACE, ACCENT_LIGHT, 0.3),
+            fill=_blend(SURFACE, ACCENT_LIGHT, 0.2 + 0.45 * level),
         )
-        draw.ellipse((hx - core, hy - core, hx + core, hy + core), fill=(*ACCENT_LIGHT, 255))
+        draw.ellipse(
+            (hx - core, hy - core, hx + core, hy + core),
+            fill=(*_blend(SURFACE, ACCENT_LIGHT, 0.45 + 0.55 * level)[:3], 255),
+        )
 
     def _draw_dots(self, draw: ImageDraw.ImageDraw, elapsed: float, level: float) -> None:
+        base_color = _blend(SURFACE, ACCENT_MID, 0.45 + 0.55 * level)
         for index, (cx, cy, radius, peak) in enumerate(dot_wave(elapsed, VIEW_W, VIEW_H, level=level)):
             column, row = index % DOT_COLUMNS, index // DOT_COLUMNS
             dx = min(column, DOT_COLUMNS - 1 - column)
@@ -254,7 +260,7 @@ class PillViewsMixin:
             px = (VIEW_X + cx) * SCALE
             py = (VIEW_Y + cy) * SCALE
             r = max(0.8, radius) * SCALE
-            color = ACCENT_LIGHT if peak else ACCENT_MID
+            color = ACCENT_LIGHT if peak else base_color[:3]
             draw.ellipse((px - r, py - r, px + r, py + r), fill=(*color, 255))
 
     def _draw_sonar(self, draw: ImageDraw.ImageDraw, elapsed: float, level: float) -> None:
@@ -264,12 +270,12 @@ class PillViewsMixin:
             fill=DIVIDER,
             width=max(1, SCALE - 1),
         )
-        amplitude = 0.55 + 0.45 * level
+        amplitude = 0.25 + 0.75 * level
         for index in range(9):
             ex = VIEW_X + 8 + index * (VIEW_W - 16) / 8
             pulse = (0.5 + 0.5 * math.sin(elapsed * 2.8 - index * 0.75)) * amplitude
             radius = 1.0 + 1.3 * pulse
-            color = _blend(SURFACE, ACCENT_MID, 0.14 + 0.72 * pulse)
+            color = _blend(SURFACE, ACCENT_MID, 0.10 + 0.78 * pulse)
             draw.ellipse(
                 (
                     round((ex - radius) * SCALE),
@@ -279,10 +285,10 @@ class PillViewsMixin:
                 ),
                 fill=color,
             )
-        ring_scale = 0.72 + 0.38 * level
+        ring_scale = 0.45 + 0.55 * level
         for cx, cy, radius, strength in sonar_rings(elapsed, VIEW_W, VIEW_H):
             radius *= ring_scale
-            color = _blend(SURFACE, ACCENT_LIGHT, 0.14 + 0.86 * strength * amplitude)
+            color = _blend(SURFACE, ACCENT_LIGHT, 0.10 + 0.88 * strength * amplitude)
             draw.ellipse(
                 (
                     round((VIEW_X + cx - radius) * SCALE),
@@ -291,9 +297,9 @@ class PillViewsMixin:
                     round((VIEW_Y + cy + radius) * SCALE),
                 ),
                 outline=color,
-                width=max(1, round(SCALE - 0.4 + 0.6 * level)),
+                width=max(1, round(1.0 + 0.8 * level + 0.4)),
             )
-        core = 1.9 + 0.6 * math.sin(elapsed * 3.0) + 1.5 * level
+        core = 1.4 + 0.4 * math.sin(elapsed * 3.0) + 1.8 * level
         draw.ellipse(
             (
                 round((VIEW_X + VIEW_W / 2 - core) * SCALE),
@@ -309,7 +315,7 @@ class PillViewsMixin:
         center_y = VIEW_Y + VIEW_H / 2
         fit = min(1.0, VIEW_H / 40.0)
         pulse = 0.5 + 0.5 * math.sin(elapsed * 2.2)
-        energy = (0.78 + 0.34 * level) * fit
+        energy = (0.42 + 0.58 * level) * fit
         halo = (16.5 + 2.0 * pulse) * energy
         draw.ellipse(
             (
@@ -318,13 +324,14 @@ class PillViewsMixin:
                 round((center_x + halo) * SCALE),
                 round((center_y + halo) * SCALE),
             ),
-            outline=_blend(SURFACE, ACCENT_MID, 0.22 + 0.42 * pulse + 0.2 * level),
-            width=max(1, round((1.3 + 0.4 * level) * SCALE)),
+            outline=_blend(SURFACE, ACCENT_MID, 0.12 + 0.25 * level + 0.4 * pulse * level),
+            width=max(1, round(1.0 + 0.7 * level)),
         )
+        body_brightness = 0.35 + 0.65 * level
         for radius, color in (
-            ((14.0 + 1.7 * pulse) * energy, ACCENT),
-            ((10.0 + 1.1 * pulse) * energy, ACCENT_MID),
-            ((5.0 + 0.5 * pulse) * energy, ACCENT_LIGHT),
+            ((14.0 + 1.7 * pulse) * energy, _blend(SURFACE, ACCENT, body_brightness)[:3]),
+            ((10.0 + 1.1 * pulse) * energy, _blend(SURFACE, ACCENT_MID, body_brightness)[:3]),
+            ((5.0 + 0.5 * pulse) * energy, _blend(SURFACE, ACCENT_LIGHT, 0.45 + 0.55 * level)[:3]),
         ):
             draw.ellipse(
                 (
@@ -335,7 +342,7 @@ class PillViewsMixin:
                 ),
                 fill=(*color, 255),
             )
-        spec = (2.4 + 0.6 * level) * energy
+        spec = (1.8 + 1.2 * level) * energy
         draw.ellipse(
             (
                 round((center_x - 4.2 * fit) * SCALE),
@@ -348,7 +355,7 @@ class PillViewsMixin:
         for cx, cy, radius in orb_particles(elapsed, VIEW_W, VIEW_H):
             px = center_x + (cx - VIEW_W / 2) * energy
             py = center_y + (cy - VIEW_H / 2) * energy
-            r = radius * (0.8 + 0.45 * level) * fit
+            r = radius * (0.35 + 0.65 * level) * fit
             draw.ellipse(
                 (
                     round((px - r) * SCALE),
@@ -356,7 +363,7 @@ class PillViewsMixin:
                     round((px + r) * SCALE),
                     round((py + r) * SCALE),
                 ),
-                fill=(*ACCENT_LIGHT, 255),
+                fill=(*_blend(SURFACE, ACCENT_LIGHT, 0.35 + 0.65 * level)[:3], 255),
             )
 
     def _draw_border_comet(
@@ -368,15 +375,18 @@ class PillViewsMixin:
         elapsed: float,
         level: float,
     ) -> None:
-        segments = border_segments(elapsed, width - 2, height - 2, radius - 1)
-        colors = (ACCENT, ACCENT_MID, ACCENT_LIGHT)
+        length_scale = 0.35 + 0.65 * level
+        segments = border_segments(elapsed, width - 2, height - 2, radius - 1, length_scale=length_scale)
+        base_colors = (ACCENT, ACCENT_MID, ACCENT_LIGHT)
+        brightness = 0.3 + 0.7 * level
+        colors = tuple(_blend(SURFACE, color, brightness) for color in base_colors)
         widths = (2.2, 2.4, 2.6)
-        boost = 1.0 + 0.35 * level
+        thickness = 0.55 + 0.55 * level
         for points, color, line_width in zip(segments, colors, widths, strict=True):
             scaled = [((x + 1) * SCALE, (y + 1) * SCALE) for x, y in points]
             draw.line(
                 scaled,
-                fill=(*color, 255),
-                width=round(line_width * boost * SCALE),
+                fill=color,
+                width=max(1, round(line_width * thickness * SCALE)),
                 joint="curve",
             )

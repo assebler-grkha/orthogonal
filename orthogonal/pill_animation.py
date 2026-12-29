@@ -140,6 +140,7 @@ def border_segments(
     height: float,
     radius: float,
     period: float = BORDER_PERIOD,
+    length_scale: float = 1.0,
 ) -> list[list[Point]]:
     """Return tail, mid and head polylines of the comet travelling along the border."""
     path = rounded_rect_points(width, height, radius)
@@ -149,8 +150,8 @@ def border_segments(
     segments: list[list[Point]] = []
     cursor = start
     for length in _BORDER_LENGTHS:
-        segments.append(_slice_path(path, cumulative, total, cursor, length))
-        cursor += length
+        segments.append(_slice_path(path, cumulative, total, cursor, length * length_scale))
+        cursor += length * length_scale
     return segments
 
 
