@@ -22,9 +22,9 @@ class OrthogonalWakeWordDetector:
         self,
         model: WakeWordModel | None = None,
         threshold: float | None = None,
-        consecutive: int = 2,
+        consecutive: int = 3,
         cooldown: float = 2.5,
-        min_rms: float = 0.004,
+        min_rms: float = 0.003,
         clear_rms: float = 0.006,
         quiet_score: float = 0.98,
     ) -> None:

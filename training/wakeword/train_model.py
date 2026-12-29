@@ -121,15 +121,32 @@ def place_window(audio: np.ndarray, rng: np.random.Generator, noise_bank: list[n
     return window
 
 
-def positive_windows(files: list[Path], rng: np.random.Generator, noise: list[np.ndarray]):
+def positive_windows(
+    files: list[Path],
+    rng: np.random.Generator,
+    noise: list[np.ndarray],
+    continuations: list[np.ndarray] | None = None,
+):
     rows, groups = [], []
     for path in files:
         base = trim_speech(read_wav(path))
+        standalone = "phrase" not in path.stem
         for factor in RATES:
             variant = speed_variant(base, factor)
             for _ in range(4):
                 rows.append(window_features(place_window(variant, rng, noise)))
                 groups.append(f"pos:{path.stem}")
+            if standalone and continuations:
+                for _ in range(4):
+                    other = continuations[int(rng.integers(0, len(continuations)))]
+                    room = WINDOW_SAMPLES - len(variant)
+                    if room < 800:
+                        continue
+                    take = int(rng.integers(400, room + 1))
+                    offset = int(rng.integers(0, max(1, len(other) - take)))
+                    combined = np.concatenate([variant, other[offset : offset + take]])
+                    rows.append(window_features(place_window(combined, rng, noise)))
+                    groups.append(f"pos:{path.stem}")
     return np.vstack(rows).astype(np.float32), np.asarray(groups)
 
 
@@ -139,11 +156,13 @@ def negative_windows(files: list[Path], rng: np.random.Generator, noise: list[np
         base = trim_speech(read_wav(path))
         for factor in (0.9, 1.0, 1.1):
             variant = speed_variant(base, factor)
+            repeats = 12 if len(variant) < WINDOW_SAMPLES else 1
             for offset in range(0, max(1, len(variant) - WINDOW_SAMPLES + 1), 1600):
-                rows.append(
-                    window_features(place_window(variant[offset : offset + WINDOW_SAMPLES], rng, noise))
-                )
-                groups.append(f"neg:{path.stem}")
+                for _ in range(repeats):
+                    rows.append(
+                        window_features(place_window(variant[offset : offset + WINDOW_SAMPLES], rng, noise))
+                    )
+                    groups.append(f"neg:{path.stem}")
     for index in range(140):
         source = noise[index % len(noise)]
         window = fixed_window(source[int(rng.integers(0, max(1, len(source)))) :]) * float(
@@ -151,6 +170,21 @@ def negative_windows(files: list[Path], rng: np.random.Generator, noise: list[np
         )
         rows.append(window_features(window))
         groups.append(f"noise:{index}")
+    return np.vstack(rows).astype(np.float32), np.asarray(groups)
+
+
+def background_windows(files: list[Path], rng: np.random.Generator):
+    rows, groups = [], []
+    for path in files:
+        audio = read_wav(path)
+        if len(audio) < WINDOW_SAMPLES:
+            continue
+        for offset in range(0, len(audio) - WINDOW_SAMPLES + 1, 1600):
+            chunk = audio[offset : offset + WINDOW_SAMPLES] * float(rng.uniform(0.4, 1.2))
+            rows.append(window_features(chunk))
+            groups.append(f"bg:{path.stem}")
+    if not rows:
+        return np.zeros((0, TIME_BINS * N_MELS), dtype=np.float32), np.asarray([], dtype=str)
     return np.vstack(rows).astype(np.float32), np.asarray(groups)
 
 
@@ -216,11 +250,18 @@ def train(
     noise = [read_wav(path) for path in noise_files] or [np.zeros(32000, dtype=np.float32)]
     pos_files = sorted((data_dir / "positives").glob("*.wav")) + real_pos
     neg_files = sorted((data_dir / "negatives").glob("*.wav")) + real_neg
-    pos_x, pos_groups = positive_windows(pos_files, rng, noise)
+    continuations = [trim_speech(read_wav(path)) for path in neg_files]
+    pos_x, pos_groups = positive_windows(pos_files, rng, noise, continuations)
     neg_x, neg_groups = negative_windows(neg_files, rng, noise)
-    x = np.vstack([pos_x, neg_x])
-    y = np.concatenate([np.ones(len(pos_x), dtype=np.float32), np.zeros(len(neg_x), dtype=np.float32)])
-    groups = np.concatenate([pos_groups, neg_groups])
+    bg_x, bg_groups = background_windows(real_noise, rng)
+    x = np.vstack([pos_x, neg_x, bg_x])
+    y = np.concatenate(
+        [
+            np.ones(len(pos_x), dtype=np.float32),
+            np.zeros(len(neg_x) + len(bg_x), dtype=np.float32),
+        ]
+    )
+    groups = np.concatenate([pos_groups, neg_groups, bg_groups])
     splitter = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
     train_index, val_index = next(splitter.split(x, y, groups))
     train_x = as_tensor(x[train_index])
@@ -235,7 +276,7 @@ def train(
         [max(1.0, float((y[train_index] == 0).sum()) / max(1.0, float((y[train_index] == 1).sum())))]
     )
     loss_fn = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
-    for _epoch in range(18):
+    for _epoch in range(25):
         train_one_epoch(model, loader, optimizer, loss_fn)
     probabilities = predict(model, val_x)
     threshold, _ = choose_threshold(probabilities, val_y.astype(int))
@@ -244,7 +285,12 @@ def train(
     predicted = probabilities >= threshold
     tn, fp, fn, tp = confusion_matrix(val_y.astype(int), predicted, labels=[0, 1]).ravel()
     report = {
-        "samples": {"positive": int(len(pos_x)), "negative": int(len(neg_x)), "val": int(len(val_y))},
+        "samples": {
+            "positive": int(len(pos_x)),
+            "negative": int(len(neg_x) + len(bg_x)),
+            "background": int(len(bg_x)),
+            "val": int(len(val_y)),
+        },
         "real_files": {
             "positives": len(real_pos),
             "negatives": len(real_neg),
