@@ -49,9 +49,9 @@ def write_wav(path: Path, samples: np.ndarray, rate: int) -> None:
 class SileroTts:
     name = "silero"
 
-    def __init__(self, model: str = "v4_ru", voice: str = "baya") -> None:
+    def __init__(self, model: str = "v4_ru", voice: str = "aidar") -> None:
         self._model_name = model or "v4_ru"
-        self._voice = voice or "baya"
+        self._voice = voice or "aidar"
         self._stop_event: asyncio.Event | None = None
 
     def _ensure_model_file(self, path: Path, url: str) -> None:

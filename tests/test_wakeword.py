@@ -72,3 +72,26 @@ def test_detector_ignores_quiet_windows_and_resets_hits() -> None:
     assert detector.evaluate(quiet, 10.0) is False
     assert detector.evaluate(window, 10.1) is False
     assert detector.evaluate(window, 10.2) is True
+
+
+def test_detector_requires_confident_score_for_borderline_quiet_audio() -> None:
+    class FakeModel:
+        threshold = 0.9
+
+        def __init__(self, score: float) -> None:
+            self.score = score
+
+        def predict(self, _audio: np.ndarray) -> float:
+            return self.score
+
+    positive = _read("pos_ortho.wav")[:WINDOW_SAMPLES]
+    window = np.pad(positive, (0, max(0, WINDOW_SAMPLES - len(positive))))
+    rms = float(np.sqrt(np.mean(window * window)))
+    borderline = window * (0.005 / rms)
+    detector = OrthogonalWakeWordDetector(model=FakeModel(0.95), consecutive=2)
+    assert detector.evaluate(borderline, 10.0) is False
+    assert detector.evaluate(borderline, 10.1) is False
+
+    confident = OrthogonalWakeWordDetector(model=FakeModel(0.99), consecutive=2)
+    assert confident.evaluate(borderline, 10.0) is False
+    assert confident.evaluate(borderline, 10.1) is True

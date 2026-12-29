@@ -33,7 +33,7 @@ class Settings:
     piper_path: str = ""
     piper_model: str = ""
     silero_model: str = "v4_ru"
-    silero_voice: str = "baya"
+    silero_voice: str = "aidar"
     confirm_mode: str = "dangerous"
     pill_animation: str = "dots"
     active_provider: str = "opencode"

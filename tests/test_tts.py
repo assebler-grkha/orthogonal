@@ -77,7 +77,7 @@ def test_silero_synthesizes_audio_with_fake_model(monkeypatch, tmp_path) -> None
 
     monkeypatch.setattr(tts, "_load_model", lambda: FakeModel())
     samples, rate = tts._synthesize("Привет")
-    assert calls == [("Привет", "baya", 48000)]
+    assert calls == [("Привет", "aidar", 48000)]
     assert rate == 48000
     assert samples.shape == (4800,)
     assert float(np.max(samples)) == pytest.approx(0.25)

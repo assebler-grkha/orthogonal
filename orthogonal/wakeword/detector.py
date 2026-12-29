@@ -24,12 +24,16 @@ class OrthogonalWakeWordDetector:
         threshold: float | None = None,
         consecutive: int = 2,
         cooldown: float = 2.5,
-        min_rms: float = 0.006,
+        min_rms: float = 0.004,
+        clear_rms: float = 0.006,
+        quiet_score: float = 0.98,
     ) -> None:
         self._model = model or WakeWordModel(threshold=threshold)
         self._consecutive = max(1, consecutive)
         self._cooldown = cooldown
         self._min_rms = min_rms
+        self._clear_rms = clear_rms
+        self._quiet_score = quiet_score
         self._buffer = np.zeros(0, dtype=np.float32)
         self._hits = 0
         self._last_wake = -1e9
@@ -115,7 +119,10 @@ class OrthogonalWakeWordDetector:
             return False
         score = self.score(samples)
         log.debug("Wake score %.4f rms %.4f", score, rms)
-        if score >= self._model.threshold:
+        threshold = (
+            self._model.threshold if rms >= self._clear_rms else max(self._model.threshold, self._quiet_score)
+        )
+        if score >= threshold:
             self._hits += 1
         else:
             self._hits = 0
