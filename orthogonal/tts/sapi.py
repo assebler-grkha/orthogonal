@@ -13,7 +13,9 @@ from orthogonal.tts.text import clean_for_speech
 _PS_SCRIPT = (
     "Add-Type -AssemblyName System.Speech; "
     "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-    "if ($env:ORTHOGONAL_TTS_VOICE) { try { $s.SelectVoice($env:ORTHOGONAL_TTS_VOICE) } catch {} }; "
+    "if ($env:ORTHOGONAL_TTS_VOICE) { try { $s.SelectVoice($env:ORTHOGONAL_TTS_VOICE) } catch {} } "
+    # English SAPI voices skip Cyrillic, so auto-pick a Russian voice when none is set.
+    "elseif ($s.Voice.Culture.Name -notlike 'ru*') { try { $ru = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'ru*' } | Select-Object -First 1; if ($ru) { $s.SelectVoice($ru.VoiceInfo.Name) } } catch {} }; "
     "$s.Rate = [int]$env:ORTHOGONAL_TTS_RATE; "
     "$s.Speak($env:ORTHOGONAL_TTS_TEXT)"
 )

@@ -12,6 +12,7 @@
 - **Windows-нюанс**: `__main__` завершает процесс через `os._exit`, потому что daemon-поток чтения stdin может блокироваться в `readline` при финализации интерпретатора.
 - **Hex CLI**: `dictation start --json`, `dictation stop --print --json` (exit 4 = no-speech), `transcribe <file> --json`. Живой `transcribe`: exit 0 → `{"version":6,"status":"transcript","text":"..."}`; exit 4 → `{"version":6,"status":"error","code":"no-speech","message":"..."}`.
 - **TTS-поток**: `split_for_speech` режет очищенный ответ на предложения; оркестратор озвучивает по одному и обновляет `state.partial`.
+- **SAPI-голос**: голос по умолчанию (Microsoft David) англоязычный и пропускает кириллицу; `SapiTts` при пустом `tts_voice` сам выбирает установленный голос с культурой `ru*` (например, Microsoft Irina).
 
 ## Ссылки на решения (ADR)
 - [0001: Инициализация базовой архитектуры и агентных стандартов](decisions/0001-initial-architecture.md)
