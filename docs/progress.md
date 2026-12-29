@@ -2,7 +2,7 @@
 
 - **Дата:** 2026-12-29
 - **Текущая фаза:** основа Python готова (фазы 1–4 плана) + доработки Python; плагин OpenCode (фаза 5): `/orto <вопрос>`, голосовой ввод `/orto-voice` + глобальный хоткей `Ctrl+Alt+Space`; консольные окна дочерних процессов скрыты.
-- **Проверка:** `python -m pytest` → 52 passed; `ruff check .` → чисто; `aislop_scan` → 100/100 (0 замечаний); живой smoke sidecar (`ready` → `ask` → `opencode.fast_answer` → `idle`, живой Hex no-speech → `idle`, `shutdown` → exit 0) пройден; плагин проверен `tsc --noEmit` и Node-смоуками с живым sidecar (два вопроса `/orto` без дублей, `/orto-voice` + реальное нажатие `Ctrl+Alt+F11` → `start_listening` → `stop_listening` → `idle`, `cleanup` завершает sidecar); SAPI-озвучка на слух подтверждена владельцем (Microsoft Irina).
+- **Проверка:** `python -m pytest` → 52 passed; `ruff check .` → чисто; `aislop_scan` → 100/100 (0 замечаний); живой smoke sidecar (`ready` → `ask` → `opencode.fast_answer` → `idle`, живой Hex no-speech → `idle`, `shutdown` → exit 0) пройден; плагин проверен `tsc --noEmit` и Node-смоуками с живым sidecar (два вопроса `/orto` без дублей, `/orto-voice` + реальное нажатие `Ctrl+Alt+F11` → `start_listening` → `stop_listening` → `idle`, `cleanup` завершает sidecar); SAPI-озвучка на слух подтверждена владельцем (Microsoft Irina); живой `/orto-voice` с реальной речью подтверждён владельцем (речь распознана, консольных окон не замечено).
 - **Git:** ветка `main`, remote `origin` = `https://github.com/assebler-grkha/orthogonal.git`, первый коммит запушен (репозиторий на GitHub в формате SHA-256).
 
 ## Что уже работает
@@ -23,7 +23,7 @@
 
 ## Что НЕ сделано / не проверено
 
-1. **Плагин OpenCode** (фаза 5): есть `/orto`, `/orto-voice` и глобальный хоткей; нет пилюли, страницы настроек, `opencode.action` (заглушка) и `ui.confirm` (заглушка — всегда отказ). Живой голосовой ввод с реальной речью через `/orto-voice` ещё не проверялся владельцем (проверен путь start → hotkey stop → no-speech → idle).
+1. **Плагин OpenCode** (фаза 5): есть `/orto`, `/orto-voice` и глобальный хоткей; нет пилюли, страницы настроек, `opencode.action` (заглушка) и `ui.confirm` (заглушка — всегда отказ). Живой `/orto-voice` с реальной речью подтверждён владельцем: запись стартует, хоткей завершает, Hex распознаёт речь, консольные окна не появляются.
 2. **Wake word «Орто»** (фаза 6): модель обучается отдельно на GPU владельца; детектор и VAD не подключены.
 3. **Живые TTS** (фаза 7): SAPI проверен на слух владельцем (русский голос выбирается автоматически). Silero недоступен — `models.silero.ai` обрывает TLS-рукопожатие (curl и Python), `torch.hub` упирается в лимит GitHub API; репозиторий моделей требует `omegaconf` (установлен в окружение при проверке). Piper не установлен.
 4. **Живая Hex-диктовка**: `dictation start/cancel --json` и `dictation stop --print --json` без речи (exit 4) проверены живьём; успешный текст из `dictation stop` на живой речи не снят (нужен микрофон/диктовка).
