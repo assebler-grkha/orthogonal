@@ -43,6 +43,6 @@ def test_unknown_tts_provider_falls_back_to_sapi() -> None:
 
 
 def test_pill_animation_is_validated() -> None:
-    assert Settings.from_dict({"pill_animation": "line"}).pill_animation == "line"
-    assert Settings.from_dict({"pill_animation": "border"}).pill_animation == "border"
+    for value in ("line", "dots", "border", "sonar", "orb"):
+        assert Settings.from_dict({"pill_animation": value}).pill_animation == value
     assert Settings.from_dict({"pill_animation": "unknown"}).pill_animation == "dots"

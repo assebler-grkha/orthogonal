@@ -12,10 +12,11 @@ VIS_HEIGHT = 54.0
 DOT_COLUMNS = 55
 DOT_ROWS = 5
 LINE_CYCLES = 2.4
-DOT_PERIOD = 1.9
-BORDER_PERIOD = 5.0
+DOT_PERIOD = 1.45
+BORDER_PERIOD = 3.0
+SONAR_PERIOD = 1.6
 
-_LINE_SPECS = ((15.0, 0.4, 2.4), (11.0, 1.3, 2.2), (7.0, 2.2, 2.0))
+_LINE_SPECS = ((15.0, 0.4, 2.0), (11.0, 1.3, 1.75), (7.0, 2.2, 1.55))
 _DOT_BASE = (0.9, 1.2, 1.5, 1.2, 0.9)
 _DOT_AMP = (1.3, 2.0, 2.7, 2.0, 1.3)
 _BORDER_LENGTHS = (96.0, 52.0, 40.0)
@@ -65,6 +66,48 @@ def dot_wave(
             radius = base[row] + amp[row] * crest
             dots.append((cx, cy, radius, crest > 0.55))
     return dots
+
+
+def sonar_rings(
+    t: float,
+    width: float = VIS_WIDTH,
+    height: float = VIS_HEIGHT,
+    count: int = 3,
+) -> list[tuple[float, float, float, float]]:
+    """Return (cx, cy, radius, strength) for expanding rings; strength fades out."""
+    cx, cy = width / 2, height / 2
+    rings: list[tuple[float, float, float, float]] = []
+    for index in range(max(1, count)):
+        progress = (t / SONAR_PERIOD + index / count) % 1.0
+        radius = 4.0 + progress * min(22.0, height / 2 - 2.0)
+        strength = (1.0 - progress) ** 1.4
+        rings.append((cx, cy, radius, strength))
+    return rings
+
+
+def orb_particles(
+    t: float,
+    width: float = VIS_WIDTH,
+    height: float = VIS_HEIGHT,
+    count: int = 5,
+) -> list[tuple[float, float, float]]:
+    """Return (cx, cy, radius) for particles orbiting the orb."""
+    center_x, center_y = width / 2, height / 2
+    particles: list[tuple[float, float, float]] = []
+    for index in range(max(1, count)):
+        angle = t * 1.5 + index * 2 * math.pi / count
+        spread = min(16.0, height / 2 - 3.0)
+        orbit_x = spread + 2.0 * math.sin(t * 0.9 + index * 1.7)
+        orbit_y = spread * 0.5
+        radius = 1.4 + 0.6 * math.sin(t * 2.4 + index)
+        particles.append(
+            (
+                center_x + orbit_x * math.cos(angle),
+                center_y + orbit_y * math.sin(angle),
+                radius,
+            )
+        )
+    return particles
 
 
 def rounded_rect_points(

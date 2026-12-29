@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
@@ -9,6 +10,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 from orthogonal.config import PILL_ANIMATIONS
 from orthogonal.pill_views import PillViewsMixin
 from orthogonal.pill_theme import (
+    ACCENT_LIGHT,
     ACCENT_MID,
     ANSWER_HOLD_SECONDS,
     ANSWER_SIZE,
@@ -29,6 +31,7 @@ from orthogonal.pill_theme import (
     SURFACE_BORDER,
     TEXT,
     _FONTS,
+    _blend,
 )
 
 
@@ -71,6 +74,14 @@ class PillRenderer(PillViewsMixin):
             "speaking",
         )
 
+    def frame_interval(self, snapshot: dict[str, Any]) -> float:
+        phase = str(snapshot.get("phase") or "idle")
+        if self.is_animated(snapshot):
+            return 1 / 30
+        if phase == "error":
+            return 0.0
+        return 1 / 10
+
     def render(self, snapshot: dict[str, Any], now: float) -> Image.Image:
         phase = str(snapshot.get("phase") or "idle")
         view = self._resolve_view(snapshot, now)
@@ -84,6 +95,9 @@ class PillRenderer(PillViewsMixin):
         active = self.is_animated(snapshot)
         border_on = self._animation == "border" and active
         outline = ACTIVE_BORDER if border_on else SURFACE_BORDER
+        if view == "idle":
+            breath = 0.5 + 0.5 * math.sin(now * 1.7)
+            outline = _blend(SURFACE, ACCENT_MID, 0.03 + 0.07 * breath)
 
         hi = Image.new("RGBA", (width * SCALE, height * SCALE), (0, 0, 0, 0))
         hd = ImageDraw.Draw(hi)
@@ -98,11 +112,11 @@ class PillRenderer(PillViewsMixin):
         if view == "listening":
             self._draw_expanded(hd, snapshot, now)
         elif view == "busy":
-            self._draw_busy(hd, phase)
+            self._draw_busy(hd, phase, now)
         elif view == "answer":
-            self._draw_answer(hd, snapshot, phase)
+            self._draw_answer(hd, snapshot, phase, now)
         else:
-            self._draw_idle(hd)
+            self._draw_idle(hd, now)
         if border_on:
             elapsed = now - self._listen_started if view == "listening" else now
             self._draw_border_comet(hd, width, height, radius, elapsed)
@@ -162,11 +176,11 @@ class PillRenderer(PillViewsMixin):
         mask = Image.new("L", size, 0)
         mask_draw = ImageDraw.Draw(mask)
         mask_draw.rounded_rectangle(
-            (MARGIN, MARGIN + 8, MARGIN + width, MARGIN + height + 8),
+            (MARGIN, MARGIN + 5, MARGIN + width, MARGIN + height + 5),
             radius=radius,
-            fill=0x66,
+            fill=0x3C,
         )
-        mask = mask.filter(ImageFilter.GaussianBlur(9))
+        mask = mask.filter(ImageFilter.GaussianBlur(8))
         shadow = Image.new("RGBA", size, (0, 0, 0, 0))
         shadow.putalpha(mask)
         self._shadows[key] = shadow
@@ -231,49 +245,81 @@ class PillRenderer(PillViewsMixin):
         )
 
     def _brand(self, draw: ImageDraw.ImageDraw, x: float, y: float, size: float) -> None:
-        self._rr(draw, x, y, size, size, 12, fill=(*TEXT, 255))
+        self._rr(draw, x, y, size, size, max(6.0, round(size * 0.32)), fill=(*TEXT, 255))
         center_x = x + size / 2
         center_y = y + size / 2
         arm = round(size * 0.44)
-        thick = max(3.0, round(size * 0.11))
+        thick = max(2.0, round(size * 0.11))
         self._rr(draw, center_x - arm / 2, center_y - thick / 2, arm, thick, thick / 2, fill=(*DARK, 255))
         self._rr(draw, center_x - thick / 2, center_y - arm / 2, thick, arm, thick / 2, fill=(*DARK, 255))
 
     def _hotkey_chip(
         self, draw: ImageDraw.ImageDraw, x: float, y: float, width: float, height: float
     ) -> None:
-        self._rr(draw, x, y, width, height, 12, fill=(*CHIP, 255), outline=CHIP_BORDER)
+        self._rr(draw, x, y, width, height, height / 2, fill=(*CHIP, 255), outline=CHIP_BORDER)
         label = self._hotkey or "Хоткей выкл"
         style = "mono" if self._hotkey else "regular"
-        self._text(x + width / 2, y + height / 2, label, style, 10, MUTED, "mm")
+        size = 9 if height <= 24 else 10
+        self._text(x + width / 2, y + height / 2, label, style, size, MUTED, "mm")
 
-    def _draw_idle(self, draw: ImageDraw.ImageDraw) -> None:
-        self._brand(draw, 18, 18, 36)
-        self._text(66, 18, "Орто", "semibold", 16, TEXT)
+    def _draw_idle(self, draw: ImageDraw.ImageDraw, now: float) -> None:
+        self._brand(draw, 12, 11, 22)
+        self._text(42, 22, "Орто", "semibold", 13, TEXT, "lm")
+        pulse = 0.5 + 0.5 * math.sin(now * 2.2)
+        soft = 4.2 + 1.6 * pulse
+        dot_x, dot_y = 85.0, 22.0
         draw.ellipse(
-            (round(67 * SCALE), round(43 * SCALE), round(73 * SCALE) - 1, round(49 * SCALE) - 1),
+            (
+                round((dot_x - soft) * SCALE),
+                round((dot_y - soft) * SCALE),
+                round((dot_x + soft) * SCALE),
+                round((dot_y + soft) * SCALE),
+            ),
+            fill=_blend(SURFACE, GREEN, 0.16 + 0.10 * pulse),
+        )
+        draw.ellipse(
+            (
+                round((dot_x - 2.2) * SCALE),
+                round((dot_y - 2.2) * SCALE),
+                round((dot_x + 2.2) * SCALE),
+                round((dot_y + 2.2) * SCALE),
+            ),
             fill=(*GREEN, 255),
         )
-        self._text(78, 38, "Готов слушать", "regular", 12, MUTED)
         label = self._hotkey or "Хоткей выкл"
         style = "mono" if self._hotkey else "regular"
-        width = max(124.0, self._text_width(draw, label, style, 10) + 20)
-        self._hotkey_chip(draw, SMALL_SIZE[0] - 18 - width, 21, width, 30)
+        width = max(86.0, self._text_width(draw, label, style, 9) + 16)
+        self._hotkey_chip(draw, SMALL_SIZE[0] - 10 - width, 10, width, 24)
 
-    def _draw_busy(self, draw: ImageDraw.ImageDraw, phase: str) -> None:
+    def _draw_busy(self, draw: ImageDraw.ImageDraw, phase: str, now: float) -> None:
         statuses = {
-            "transcribing": ("Распознаю речь…", "Hex"),
+            "transcribing": ("Распознаю…", "Hex"),
             "thinking": ("Думаю…", "OpenCode"),
-            "acting": ("Выполняю действие…", "OpenCode"),
+            "acting": ("Выполняю…", "OpenCode"),
         }
         status, chip_text = statuses.get(phase, ("Думаю…", "OpenCode"))
-        self._brand(draw, 18, 18, 36)
-        self._text(66, 18, "Орто", "semibold", 16, TEXT)
-        self._text(66, 38, status, "regular", 12, MUTED)
-        width = max(52.0, self._text_width(draw, chip_text, "mono", 10) + 24)
-        x = SMALL_SIZE[0] - 18 - width
-        self._rr(draw, x, 23, width, 26, 12, fill=(*INFO_BG, 255), outline=(*INFO_BORDER, 255))
-        self._text(x + width / 2, 36, chip_text, "mono", 10, ACCENT_MID, "mm")
+        self._brand(draw, 12, 11, 22)
+        self._text(42, 22, "Орто", "semibold", 13, TEXT, "lm")
+        self._text(82, 22, status, "regular", 10, MUTED, "lm")
+        dots_x = 82 + self._text_width(draw, status, "regular", 10) + 7
+        for index in range(3):
+            strength = 0.25 + 0.75 * (0.5 + 0.5 * math.sin(now * 5.0 - index * 0.9))
+            radius = 1.1 + 0.35 * strength
+            cx = dots_x + index * 5.0
+            color = _blend(SURFACE, ACCENT_LIGHT, strength)
+            draw.ellipse(
+                (
+                    round((cx - radius) * SCALE),
+                    round((22 - radius) * SCALE),
+                    round((cx + radius) * SCALE),
+                    round((22 + radius) * SCALE),
+                ),
+                fill=color,
+            )
+        width = max(44.0, self._text_width(draw, chip_text, "mono", 9) + 14)
+        x = SMALL_SIZE[0] - 10 - width
+        self._rr(draw, x, 11, width, 22, 11, fill=(*INFO_BG, 255), outline=(*INFO_BORDER, 255))
+        self._text(x + width / 2, 22, chip_text, "mono", 9, ACCENT_MID, "mm")
 
     def _fit(self, draw: ImageDraw.ImageDraw, text: str, style: str, size: float, max_width: float) -> str:
         if self._text_width(draw, text, style, size) <= max_width:

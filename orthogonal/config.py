@@ -15,7 +15,7 @@ DEFAULT_HEX_PATH = r"C:\Users\Gregory\AppData\Roaming\hex\bin\hex.com"
 CONFIRM_MODES = ("all", "dangerous", "never")
 ROUTER_MODES = ("auto", "fast", "action")
 TTS_PROVIDERS = ("sapi", "piper", "silero", "none")
-PILL_ANIMATIONS = ("line", "dots", "border")
+PILL_ANIMATIONS = ("line", "dots", "border", "sonar", "orb")
 
 
 @dataclass

@@ -149,10 +149,11 @@ class PillWindow:
             if changed:
                 needs_render = True
             now = time.monotonic()
-            animated = self._renderer.is_animated(snapshot)
+            interval = self._renderer.frame_interval(snapshot)
+            animated = interval > 0
             deadline = self._renderer.next_change_at(now)
             due_deadline = deadline > 0 and now >= deadline
-            if needs_render or due_deadline or (animated and now - last_render >= 1 / 30):
+            if needs_render or due_deadline or (animated and now - last_render >= interval):
                 frame = self._renderer.render(snapshot, now)
                 self._ensure_dib(frame.size)
                 raw = self._renderer.encode(frame)

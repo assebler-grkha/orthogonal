@@ -19,7 +19,7 @@
 | `orthogonal/notifier.py` | Статусы и ответы в Windows-тостах | `WindowsToastNotifier` (PowerShell/WinRT, очередь в daemon-потоке), `StateNotifications` (фазы → «Слушаю…», «Думаю…», ответ, ошибка); фолбэк, когда пилюля отключена |
 | `orthogonal/pill.py`, `pill_win32.py` | Always-on-top пилюля Windows (ctypes layered window, перетаскивание, кнопки) | `PillWindow`, `build_pill`; `pill_win32`: структуры/константы Win32, `_load_api` |
 | `orthogonal/pill_render.py`, `pill_views.py`, `pill_theme.py` | Отрисовка пилюли (Pillow): idle/busy/answer, раскрытая запись, палитра/шрифты | `PillRenderer`, `PillViewsMixin`, цвета/размеры/`_FONTS` |
-| `orthogonal/pill_animation.py` | Геометрия трёх анимаций | `line_waves`, `dot_wave` (55×5), `border_segments`, `rounded_rect_points` |
+| `orthogonal/pill_animation.py` | Геометрия пяти анимаций | `line_waves`, `dot_wave` (55×5), `border_segments`, `sonar_rings`, `orb_particles`, `rounded_rect_points` |
 | `orthogonal/server.py` | RPC-методы плагина | `OrthogonalServer` (`get_state`, `ask`, `set_settings`, `tool.call`…); `_emit_state` шлёт `state.changed`, обновляет пилюлю и уведомления |
 | `orthogonal/stt/` | STT-провайдеры | `hex.py`: `HexStt`, `CommandResult`, `run_subprocess`; `base.py`: `SttProvider` |
 | `orthogonal/tts/` | TTS-провайдеры и реестр | `registry.py`: `register_tts`, `build_tts`; `sapi.py`: `SapiTts`; `piper.py`: `PiperTts`; `silero.py`: `SileroTts`; `text.py`: `clean_for_speech`, `split_for_speech` |

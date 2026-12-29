@@ -39,7 +39,7 @@
 
 ### Фаза 5 — Плагин OpenCode
 - Сделано в `.opencode/plugins/orthogonal/index.ts`: запуск sidecar, `/orto`, `/orto-voice`, глобальный хоткей, `opencode.fast_answer`, `opencode.action` (служебная сессия), `ui.confirm` (`permission.assert`); ответы/статусы не пишутся в основную сессию (убрано `session.synthetic`), показываются пилюлей и TTS.
-- Пилюля сделана в Python: `orthogonal/pill*.py` (Win32 layered-окно + Pillow), три анимации `line`/`dots`/`border`, настройка `pill_animation`; тосты остались фолбэком (`ORTHOGONAL_PILL=0`/нет Pillow).
+- Пилюля сделана в Python: `orthogonal/pill*.py` (компактное Win32 layered-окно + Pillow), размеры 252×44/340×100/500×190, пять анимаций `line`/`dots`/`border`/`sonar`/`orb`, ambient-пульсация в ожидании, настройка `pill_animation`; тосты остались фолбэком (`ORTHOGONAL_PILL=0`/нет Pillow).
 - Осталось: страница настроек через `get_settings` / `set_settings` (выбор анимации, хоткея, голоса, `notify`, `confirm_mode`), живая проверка `ui.confirm`.
 - Подключение к `~/.config/opencode/opencode.json` (после явной просьбы).
 

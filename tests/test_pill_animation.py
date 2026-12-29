@@ -8,7 +8,9 @@ from orthogonal.pill_animation import (
     border_segments,
     dot_wave,
     line_waves,
+    orb_particles,
     rounded_rect_points,
+    sonar_rings,
 )
 
 
@@ -46,3 +48,19 @@ def test_border_segments_follow_rounded_perimeter() -> None:
         assert len(segment) >= 2
         assert all(0.0 <= x <= width and 0.0 <= y <= height for x, y in segment)
     assert border_segments(1.0, width, height, radius) != segments
+
+
+def test_sonar_rings_expand_and_fade() -> None:
+    rings = sonar_rings(0.0)
+    assert len(rings) == 3
+    assert max(strength for *_rest, strength in rings) > 0.5
+    assert all(0.0 < radius < VIS_HEIGHT / 2 for _cx, _cy, radius, _strength in rings)
+    assert sonar_rings(0.3) != rings
+
+
+def test_orb_particles_orbit_inside_region() -> None:
+    particles = orb_particles(0.0)
+    assert len(particles) == 5
+    assert all(0.0 < cx < VIS_WIDTH and 0.0 < cy < VIS_HEIGHT for cx, cy, _r in particles)
+    assert all(0.0 < radius < 3.0 for _cx, _cy, radius in particles)
+    assert orb_particles(0.4) != particles

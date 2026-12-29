@@ -20,14 +20,15 @@ def test_renderer_switches_views_and_exposes_buttons() -> None:
         SMALL_SIZE[0] + 2 * MARGIN,
         SMALL_SIZE[1] + 2 * MARGIN,
     )
-    assert renderer.button_at(MARGIN + 50, MARGIN + 230) is None
+    assert renderer.button_at(MARGIN + 80, MARGIN + 120) is None
+    assert renderer.frame_interval({"phase": "idle", "turn_id": 0}) > 0
 
     listening = {"phase": "listening", "turn_id": 0, "user_text": ""}
     size = _size(renderer, listening, now + 1)
     assert size == (EXPANDED_SIZE[0] + 2 * MARGIN, EXPANDED_SIZE[1] + 2 * MARGIN)
-    assert renderer.button_at(MARGIN + 50, MARGIN + 230) == "finish"
-    assert renderer.button_at(MARGIN + 250, MARGIN + 230) == "cancel"
-    assert renderer.button_at(MARGIN + 650, MARGIN + 100) is None
+    assert renderer.button_at(MARGIN + 50, MARGIN + 154) == "finish"
+    assert renderer.button_at(MARGIN + 210, MARGIN + 154) == "cancel"
+    assert renderer.button_at(MARGIN + 420, MARGIN + 100) is None
 
     busy = {"phase": "thinking", "turn_id": 1}
     assert _size(renderer, busy, now + 2) == (
@@ -71,8 +72,8 @@ def test_renderer_shows_reply_when_idle_follows_busy_directly() -> None:
     assert _size(renderer, reply, now + 21.0) == small
 
 
-def test_renderer_renders_all_three_animations() -> None:
-    for animation in ("line", "dots", "border"):
+def test_renderer_renders_all_five_animations() -> None:
+    for animation in ("line", "dots", "border", "sonar", "orb"):
         renderer = PillRenderer(animation, "Ctrl+Alt+Space")
         listening = {"phase": "listening", "turn_id": 1, "user_text": "привет"}
         first = renderer.render(listening, 10.0)
@@ -81,3 +82,12 @@ def test_renderer_renders_all_three_animations() -> None:
         assert first.tobytes() != second.tobytes()
         raw = renderer.encode(first)
         assert len(raw) == first.size[0] * first.size[1] * 4
+
+
+def test_idle_ambient_animation_changes_frame() -> None:
+    renderer = PillRenderer("dots", "Ctrl+Alt+Space")
+    idle = {"phase": "idle", "turn_id": 0}
+    first = renderer.render(idle, 10.0)
+    second = renderer.render(idle, 10.25)
+    assert first.size == second.size
+    assert first.tobytes() != second.tobytes()
