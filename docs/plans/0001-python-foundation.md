@@ -40,11 +40,11 @@
 ### Фаза 5 — Плагин OpenCode
 - Сделано в `.opencode/plugins/orthogonal/index.ts`: запуск sidecar, `/orto`, `/orto-voice`, глобальный хоткей, `opencode.fast_answer`, `opencode.action` (служебная сессия), `ui.confirm` (`permission.assert`); ответы/статусы не пишутся в основную сессию (убрано `session.synthetic`), показываются пилюлей и TTS.
 - Пилюля сделана в Python: `orthogonal/pill*.py` (компактное Win32 layered-окно + Pillow), в покое 252×44, в активных состояниях фиксированная 360×128, визуализатор виден всегда, пять анимаций `line`/`dots`/`border`/`sonar`/`orb`, перетаскивание мышью, реакция на громкость микрофона и озвучки SAPI, настройка `pill_animation`; тосты остались фолбэком (`ORTHOGONAL_PILL=0`/нет Pillow).
-- Осталось: живой `ui.confirm`; при желании — внешние провайдеры и для action-сессий / правила маршрутизации; страница настроек сделана (`/orto-settings`, `orthogonal/settings_server.py`).
+- Осталось: живой `ui.confirm`; при желании — внешние провайдеры и для action-сессий / правила маршрутизации; страница настроек встроена в OpenCode Desktop (GUI-плагин `plugin.toml`/`gui.js`, `Settings → Orthogonal`, `/orto-settings`) с backend `orthogonal/settings_server.py`.
 - Подключение к `~/.config/opencode/opencode.json` (после явной просьбы).
 
 ### Внешние провайдеры как «мозг» (запрос владельца)
-- Реализовано: настройка нескольких OpenAI-совместимых провайдеров (`active_provider` + `providers`: URL, API-ключ, модель), выбор в настройках `/orto-settings`; быстрые ответы идут через выбранного провайдера (`orthogonal/providers.py`).
+- Реализовано: настройка нескольких OpenAI-совместимых провайдеров (`active_provider` + `providers`: URL, API-ключ, модель), выбор в настройках (`Settings → Orthogonal` / `/orto-settings`); быстрые ответы идут через выбранного провайдера (`orthogonal/providers.py`).
 - Дальше: действия с инструментами/MCP всё равно требуют контекста OpenCode; при желании — маршрутизация разных типов запросов по провайдерам.
 
 ### Фаза 6 — Wake word «Орто»

@@ -73,6 +73,18 @@ def test_http_settings_page_auth_get_and_post() -> None:
         assert "/api/settings" in page
 
         api_url = service.url.replace("/settings?", "/api/settings?")
+        plain_url = service.url.split("/settings?")[0] + "/api/settings"
+        gui_request = urllib.request.Request(plain_url, headers={"X-Orthogonal-Client": "opencode-gui"})
+        with urllib.request.urlopen(gui_request) as response:
+            assert json.loads(response.read().decode("utf-8"))["ok"] is True
+        with pytest.raises(urllib.error.HTTPError) as origin_exc:
+            urllib.request.urlopen(
+                urllib.request.Request(
+                    plain_url,
+                    headers={"X-Orthogonal-Client": "opencode-gui", "Origin": "https://evil.example"},
+                )
+            )
+        assert origin_exc.value.code == 403
         with urllib.request.urlopen(api_url) as response:
             initial = json.loads(response.read().decode("utf-8"))
         assert initial["ok"] is True

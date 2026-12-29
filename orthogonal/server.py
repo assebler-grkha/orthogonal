@@ -133,13 +133,19 @@ class OrthogonalServer:
         loop.call_soon_threadsafe(apply)
         return future.result(timeout=10.0)
 
+    def _ensure_settings_server(self) -> SettingsWebService:
+        if self._settings_server is None:
+            self._settings_server = SettingsWebService(
+                lambda: self.settings, self._apply_settings_from_web, port=17633
+            )
+        return self._settings_server
+
     async def _open_settings(self, _params: JSON) -> JSON:
         import webbrowser
 
-        if self._settings_server is None:
-            self._settings_server = SettingsWebService(lambda: self.settings, self._apply_settings_from_web)
-        webbrowser.open(self._settings_server.url)
-        return {"ok": True, "url": self._settings_server.url, "settings": public_settings(self.settings)}
+        server = self._ensure_settings_server()
+        webbrowser.open(server.url)
+        return {"ok": True, "url": server.url, "settings": public_settings(self.settings)}
 
     async def _ask(self, params: JSON) -> JSON:
         text = params.get("text")
@@ -182,6 +188,10 @@ class OrthogonalServer:
     async def start(self) -> None:
         self._loop = asyncio.get_running_loop()
         self._start_hotkey()
+        try:
+            self._ensure_settings_server()
+        except OSError as err:
+            log.warning("Settings server not started on 17633: %s", err)
         await self.peer.notify("ready", ready_params())
 
     def _start_hotkey(self) -> None:

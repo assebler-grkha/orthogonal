@@ -57,16 +57,18 @@ class SettingsWebService:
         self,
         get_settings: Callable[[], Settings],
         apply_patch: Callable[[dict[str, Any]], Settings],
+        port: int = 0,
     ) -> None:
         self._get_settings = get_settings
         self._apply_patch = apply_patch
         self.token = secrets.token_urlsafe(24)
         self._page = Path(__file__).with_name("settings_page.html").read_text(encoding="utf-8")
-        self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+        self._httpd = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
         self._httpd.service = self  # type: ignore[attr-defined]
         self._httpd.daemon_threads = True
-        port = self._httpd.server_address[1]
-        self.url = f"http://127.0.0.1:{port}/settings?token={self.token}"
+        actual_port = self._httpd.server_address[1]
+        self.base_url = f"http://127.0.0.1:{actual_port}"
+        self.url = f"{self.base_url}/settings?token={self.token}"
         self._thread = threading.Thread(
             target=self._httpd.serve_forever, name="orthogonal-settings", daemon=True
         )
@@ -99,7 +101,10 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         token = parse_qs(urlparse(self.path).query).get("token", [""])[0]
-        return secrets.compare_digest(token, self.service.token)
+        if token and secrets.compare_digest(token, self.service.token):
+            return True
+        gui = self.headers.get("X-Orthogonal-Client") == "opencode-gui"
+        return gui and self.headers.get("Origin") is None
 
     def _send(self, status: int, body: bytes, content_type: str) -> None:
         self.send_response(status)

@@ -1,0 +1,7 @@
+id = "orthogonal"
+name = "Orthogonal"
+version = "0.1.0"
+contract = "1.22"
+entry = "gui.js"
+description = "Настройки голосового ассистента Orthogonal"
+capabilities = ["network"]
