@@ -62,6 +62,19 @@ export default Plugin.define({
         }
       })
     }
+    const discardActionSession = async (sessionID: string) => {
+      try {
+        await ctx.session.remove({ sessionID })
+        return
+      } catch (error) {
+        console.warn(`[orthogonal] action session remove failed: ${errorMessage(error)}`)
+      }
+      try {
+        await ctx.session.update({ sessionID, archived: true })
+      } catch (error) {
+        console.warn(`[orthogonal] action session archive failed: ${errorMessage(error)}`)
+      }
+    }
     const runAction = async (text: string, history: unknown): Promise<string> => {
       const directory = ctx.location.project?.canonical ?? ctx.location.project?.directory ?? ctx.location.directory
       const session = await ctx.session.create({
@@ -70,32 +83,36 @@ export default Plugin.define({
         model: selectedModel(ctx.options),
         metadata: { orthogonal: true },
       })
-      await ctx.session.prompt({ sessionID: session.id, text: buildActionPrompt(text, history), delivery: "queue" })
-      let timedOut = false
-      let timer: ReturnType<typeof setTimeout> | undefined
       try {
-        await Promise.race([
-          ctx.session.wait({ sessionID: session.id }),
-          new Promise<never>((_, reject) => {
-            timer = setTimeout(() => {
-              timedOut = true
-              reject(new Error("Действие в OpenCode не завершилось вовремя"))
-            }, ACTION_TIMEOUT_MS)
-          }),
-        ])
-      } catch (error) {
-        if (timedOut) {
-          await ctx.session.interrupt({ sessionID: session.id }).catch((interruptError) => {
-            console.error(`[orthogonal] action interrupt failed: ${errorMessage(interruptError)}`)
-          })
+        await ctx.session.prompt({ sessionID: session.id, text: buildActionPrompt(text, history), delivery: "queue" })
+        let timedOut = false
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+          await Promise.race([
+            ctx.session.wait({ sessionID: session.id }),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(() => {
+                timedOut = true
+                reject(new Error("Действие в OpenCode не завершилось вовремя"))
+              }, ACTION_TIMEOUT_MS)
+            }),
+          ])
+        } catch (error) {
+          if (timedOut) {
+            await ctx.session.interrupt({ sessionID: session.id }).catch((interruptError) => {
+              console.error(`[orthogonal] action interrupt failed: ${errorMessage(interruptError)}`)
+            })
+          }
+          throw error
+        } finally {
+          if (timer) clearTimeout(timer)
         }
-        throw error
+        const reply = latestAssistantReply(await ctx.session.context({ sessionID: session.id }))
+        if (!reply) throw new Error("OpenCode не вернул текст ответа")
+        return reply
       } finally {
-        if (timer) clearTimeout(timer)
+        await discardActionSession(session.id)
       }
-      const reply = latestAssistantReply(await ctx.session.context({ sessionID: session.id }))
-      if (!reply) throw new Error("OpenCode не вернул текст ответа")
-      return reply
     }
     const handleRequest = async (method: string, params: unknown): Promise<unknown> => {
       const text = isRecord(params) && typeof params.text === "string" ? params.text : ""
