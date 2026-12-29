@@ -8,7 +8,7 @@ def test_defaults() -> None:
     assert settings.mode == "auto"
     assert settings.confirm_mode == "dangerous"
     assert settings.conversation_limit == 5
-    assert settings.tts_provider == "sapi"
+    assert settings.tts_provider == "silero"
     assert settings.notify is True
     assert settings.pill_animation == "dots"
 
@@ -37,9 +37,9 @@ def test_update_ignores_unknown_and_validates() -> None:
     assert updated.conversation_limit == 50
 
 
-def test_unknown_tts_provider_falls_back_to_sapi() -> None:
+def test_unknown_tts_provider_falls_back_to_silero() -> None:
     settings = Settings.from_dict({"tts_provider": "unknown"})
-    assert settings.tts_provider == "sapi"
+    assert settings.tts_provider == "silero"
 
 
 def test_pill_animation_is_validated() -> None:

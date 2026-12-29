@@ -31,5 +31,5 @@ def available_tts() -> list[str]:
 def build_tts(settings: Settings) -> TtsProvider:
     factory = _FACTORIES.get(settings.tts_provider)
     if factory is None:
-        factory = _FACTORIES["sapi"]
+        factory = _FACTORIES["silero"]
     return factory(settings)

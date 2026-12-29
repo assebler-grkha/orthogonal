@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import wave
+
+import numpy as np
 import pytest
 
 from orthogonal.config import Settings
@@ -63,10 +66,37 @@ async def test_piper_without_paths_raises() -> None:
         await PiperTts().speak("привет")
 
 
+def test_silero_synthesizes_audio_with_fake_model(monkeypatch, tmp_path) -> None:
+    tts = SileroTts()
+    calls: list[tuple[str, str, int]] = []
+
+    class FakeModel:
+        def apply_tts(self, *, text: str, speaker: str, sample_rate: int) -> np.ndarray:
+            calls.append((text, speaker, sample_rate))
+            return np.ones(4800, dtype=np.float32) * 0.25
+
+    monkeypatch.setattr(tts, "_load_model", lambda: FakeModel())
+    samples, rate = tts._synthesize("Привет")
+    assert calls == [("Привет", "baya", 48000)]
+    assert rate == 48000
+    assert samples.shape == (4800,)
+    assert float(np.max(samples)) == pytest.approx(0.25)
+
+    from orthogonal.tts.silero import write_wav
+
+    path = tmp_path / "silero.wav"
+    write_wav(path, samples, rate)
+    with wave.open(str(path), "rb") as wav:
+        assert wav.getnchannels() == 1
+        assert wav.getsampwidth() == 2
+        assert wav.getframerate() == 48000
+        assert wav.getnframes() == 4800
+
+
 @pytest.mark.asyncio
-async def test_silero_stub_raises() -> None:
+async def test_silero_unknown_model_raises() -> None:
     with pytest.raises(TtsError):
-        await SileroTts().speak("привет")
+        await SileroTts(model="unknown").speak("привет")
 
 
 @pytest.mark.asyncio

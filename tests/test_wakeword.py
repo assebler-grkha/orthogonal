@@ -52,3 +52,23 @@ def test_detector_triggers_with_cooldown() -> None:
     assert detector.evaluate(window, 10.5) is False
     assert detector.evaluate(window, 12.5) is True
     assert detector.evaluate(np.zeros(WINDOW_SAMPLES, dtype=np.float32), 15.0) is False
+
+
+def test_detector_default_requires_two_consecutive_hits() -> None:
+    detector = OrthogonalWakeWordDetector()
+    positive = _read("pos_ortho.wav")[:WINDOW_SAMPLES]
+    window = np.pad(positive, (0, max(0, WINDOW_SAMPLES - len(positive))))
+    assert detector.evaluate(window, 10.0) is False
+    assert detector.evaluate(window, 10.1) is True
+
+
+def test_detector_ignores_quiet_windows_and_resets_hits() -> None:
+    detector = OrthogonalWakeWordDetector(consecutive=2)
+    positive = _read("pos_ortho.wav")[:WINDOW_SAMPLES]
+    window = np.pad(positive, (0, max(0, WINDOW_SAMPLES - len(positive))))
+    rms = float(np.sqrt(np.mean(window * window)))
+    quiet = window * (0.001 / rms)
+    assert detector.evaluate(window, 9.9) is False
+    assert detector.evaluate(quiet, 10.0) is False
+    assert detector.evaluate(window, 10.1) is False
+    assert detector.evaluate(window, 10.2) is True

@@ -142,6 +142,46 @@ PS_BATCH = (
     "$s.SetOutputToWaveFile($item.path); $s.Speak($item.text); $s.SetOutputToNull() }; "
     "$s.Dispose()"
 )
+PS_WINRT_BATCH = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
+    $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+})[0]
+function Await($WinRtTask, $ResultType) {
+    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
+    $netTask = $asTask.Invoke($null, @($WinRtTask))
+    $netTask.Wait(-1) | Out-Null
+    $netTask.Result
+}
+[Windows.Media.SpeechSynthesis.SpeechSynthesizer,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime] | Out-Null
+[Windows.Media.SpeechSynthesis.SpeechSynthesisStream,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime] | Out-Null
+[Windows.Storage.Streams.DataReader,Windows.Storage.Streams,ContentType=WindowsRuntime] | Out-Null
+$items = Get-Content -Raw -Encoding UTF8 $env:ORTHOGONAL_TTS_BATCH | ConvertFrom-Json
+$synth = New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer
+$voice = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices |
+    Where-Object { $_.DisplayName -like ("*" + $env:ORTHOGONAL_TTS_VOICE + "*") } |
+    Select-Object -First 1
+if (-not $voice) { throw ("Voice not found: " + $env:ORTHOGONAL_TTS_VOICE) }
+$synth.Voice = $voice
+foreach ($item in $items) {
+    $rate = [int]$item.rate * 10
+    if ($rate -ge 0) { $rateText = "+" + $rate } else { $rateText = "" + $rate }
+    $text = [System.Security.SecurityElement]::Escape([string]$item.text)
+    $ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='ru-RU'><prosody rate='" + $rateText + "%'>" + $text + "</prosody></speak>"
+    $stream = Await ($synth.SynthesizeSsmlToStreamAsync($ssml)) ([Windows.Media.SpeechSynthesis.SpeechSynthesisStream])
+    $size = [uint32]$stream.Size
+    $reader = New-Object Windows.Storage.Streams.DataReader($stream.GetInputStreamAt(0))
+    Await ($reader.LoadAsync($size)) ([uint32]) | Out-Null
+    $bytes = New-Object byte[] $size
+    $reader.ReadBytes($bytes)
+    [System.IO.File]::WriteAllBytes([string]$item.path, $bytes)
+    $reader.Dispose()
+    $stream.Dispose()
+}
+$synth.Dispose()
+"""
 
 
 def write_wav(path: Path, samples: np.ndarray, rate: int) -> None:
@@ -170,6 +210,39 @@ def synthesize(items: list[dict[str, object]]) -> None:
     if result.returncode != 0:
         stderr = result.stderr.decode("utf-8", errors="replace").strip()
         raise RuntimeError(f"SAPI batch failed: {stderr[-500:]}")
+
+
+def synthesize_onecore(items: list[dict[str, object]], voice: str) -> None:
+    base = Path(os.environ.get("TEMP", "."))
+    payload = base / "orthogonal_wakeword_onecore_batch.json"
+    script = base / "orthogonal_wakeword_onecore.ps1"
+    payload.write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
+    script.write_text(PS_WINRT_BATCH, encoding="utf-8-sig")
+    env = os.environ.copy()
+    env["ORTHOGONAL_TTS_BATCH"] = str(payload)
+    env["ORTHOGONAL_TTS_VOICE"] = voice
+    try:
+        result = subprocess.run(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(script),
+            ],
+            env=env,
+            capture_output=True,
+            timeout=600,
+            check=False,
+        )
+    finally:
+        payload.unlink(missing_ok=True)
+        script.unlink(missing_ok=True)
+    if result.returncode != 0:
+        stderr = result.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"OneCore batch failed: {stderr[-500:]}")
 
 
 def make_noise(directory: Path) -> None:
@@ -212,8 +285,25 @@ def build(out: Path) -> None:
             items.append({"text": phrase, "rate": rate, "volume": 100, "path": str(path)})
             negative_index += 1
     synthesize(items)
+    pavel_items: list[dict[str, object]] = []
+    pavel_positive = 0
+    for phrase in POSITIVE_PHRASES:
+        for rate in (-4, -2, 0, 2, 4):
+            path = out / "positives" / f"pavel_pos_{pavel_positive:03d}.wav"
+            pavel_items.append({"text": phrase, "rate": rate, "volume": 100, "path": str(path)})
+            pavel_positive += 1
+    pavel_negative = 0
+    for phrase in NEGATIVE_PHRASES:
+        for rate in (-2, 0, 3):
+            path = out / "negatives" / f"pavel_neg_{pavel_negative:03d}.wav"
+            pavel_items.append({"text": phrase, "rate": rate, "volume": 100, "path": str(path)})
+            pavel_negative += 1
+    synthesize_onecore(pavel_items, "Pavel")
     make_noise(out / "noise")
-    print(f"generated {positive_index} positives, {negative_index} negatives in {out}")
+    print(
+        f"generated {positive_index + pavel_positive} positives, "
+        f"{negative_index + pavel_negative} negatives in {out}"
+    )
 
 
 def main() -> None:

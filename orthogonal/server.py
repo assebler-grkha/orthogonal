@@ -49,6 +49,7 @@ class OrthogonalServer:
         self._settings_server: SettingsWebService | None = None
         self._wake_detector: OrthogonalWakeWordDetector | None = None
         self._wake_running = False
+        self._warm_task: asyncio.Task[None] | None = None
         self._state_notifications = StateNotifications(notifier) if notifier is not None else None
         self.tools = tools if tools is not None else ToolRegistry()
         if not self.tools.list():
@@ -200,6 +201,9 @@ class OrthogonalServer:
             log.warning("Settings server not started on 17633: %s", err)
         await self.peer.notify("ready", ready_params())
         await self._refresh_wake()
+        warmup = getattr(self.orchestrator.tts, "warmup", None)
+        if callable(warmup) and self.settings.speak:
+            self._warm_task = asyncio.create_task(warmup())
 
     async def _refresh_wake(self) -> None:
         if not self.settings.wake_enabled:
@@ -266,6 +270,11 @@ class OrthogonalServer:
         asyncio.run_coroutine_threadsafe(toggle(), loop)
 
     async def shutdown(self) -> None:
+        warm_task = self._warm_task
+        self._warm_task = None
+        if warm_task is not None and not warm_task.done():
+            warm_task.cancel()
+            await asyncio.gather(warm_task, return_exceptions=True)
         if self._wake_running and self._wake_detector is not None:
             await self._wake_detector.stop()
             self._wake_running = False

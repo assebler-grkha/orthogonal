@@ -27,7 +27,7 @@ class Settings:
     hex_path: str = DEFAULT_HEX_PATH
     speak: bool = True
     notify: bool = True
-    tts_provider: str = "sapi"
+    tts_provider: str = "silero"
     tts_voice: str = ""
     tts_rate: int = 0
     piper_path: str = ""
@@ -59,8 +59,8 @@ class Settings:
                 log.warning("Invalid mode %r; keeping default", value)
                 continue
             if key == "tts_provider" and value not in TTS_PROVIDERS:
-                log.warning("Unknown tts_provider %r; using sapi", value)
-                value = "sapi"
+                log.warning("Unknown tts_provider %r; using silero", value)
+                value = "silero"
             if key == "pill_animation" and value not in PILL_ANIMATIONS:
                 log.warning("Unknown pill_animation %r; using dots", value)
                 value = "dots"

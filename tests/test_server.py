@@ -64,7 +64,15 @@ async def _wait_for_phase(client: ChildClient, phase: str, turn: int = 0, timeou
 async def test_stdio_server_end_to_end(tmp_path) -> None:
     config = tmp_path / "config.json"
     config.write_text(
-        json.dumps({"speak": False, "notify": False, "conversation_limit": 5, "wake_enabled": False}),
+        json.dumps(
+            {
+                "speak": False,
+                "notify": False,
+                "conversation_limit": 5,
+                "wake_enabled": False,
+                "tts_provider": "none",
+            }
+        ),
         encoding="utf-8",
     )
     env = os.environ.copy()

@@ -65,3 +65,6 @@ coverage/
 scratch/
 tmp/
 temp/
+
+# Personal wake-word recordings (local training data)
+training/wakeword/real/*/

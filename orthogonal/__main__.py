@@ -8,18 +8,27 @@ import contextlib
 import logging
 import os
 import sys
+from logging.handlers import RotatingFileHandler
 
-from orthogonal.config import load_settings
+from orthogonal.config import default_config_path, load_settings
 from orthogonal.notifier import WindowsToastNotifier
 from orthogonal.rpc import JsonRpcPeer, StdioTransport
 from orthogonal.server import OrthogonalServer
 
 
 def _configure_logging(level: str = "info") -> None:
+    handlers: list[logging.Handler] = [logging.StreamHandler(sys.stderr)]
+    try:
+        path = default_config_path().with_name("orthogonal.log")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(RotatingFileHandler(path, maxBytes=1_000_000, backupCount=2, encoding="utf-8"))
+    except OSError as err:
+        sys.stderr.write(f"Orthogonal log file unavailable: {err}\n")
     logging.basicConfig(
-        stream=sys.stderr,
+        handlers=handlers,
         level=getattr(logging, level.upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        force=True,
     )
 
 

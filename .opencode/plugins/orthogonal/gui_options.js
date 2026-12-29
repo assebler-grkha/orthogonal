@@ -19,7 +19,7 @@ module.exports = {
   TTS: [
     { value: "sapi", label: "sapi · Windows" },
     { value: "piper", label: "piper" },
-    { value: "silero", label: "silero" },
+    { value: "silero", label: "silero · Russian" },
     { value: "none", label: "none · без озвучки" },
   ],
   SLOTS: 8,

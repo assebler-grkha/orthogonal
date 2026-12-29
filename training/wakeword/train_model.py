@@ -193,15 +193,31 @@ def predict(model: nn.Module, features: torch.Tensor) -> np.ndarray:
         return torch.sigmoid(model(features)).numpy()
 
 
-def train(data_dir: Path, model_path: Path, report_path: Path) -> dict:
+def _real_files(real_dir: Path | None, name: str) -> list[Path]:
+    if real_dir is None or not (real_dir / name).is_dir():
+        return []
+    return sorted((real_dir / name).glob("*.wav"))
+
+
+def train(
+    data_dir: Path,
+    model_path: Path,
+    report_path: Path,
+    threshold_override: float | None = None,
+    real_dir: Path | None = None,
+) -> dict:
     torch.manual_seed(42)
     np.random.seed(42)
     rng = np.random.default_rng(42)
-    noise = [read_wav(path) for path in sorted((data_dir / "noise").glob("*.wav"))] or [
-        np.zeros(32000, dtype=np.float32)
-    ]
-    pos_x, pos_groups = positive_windows(sorted((data_dir / "positives").glob("*.wav")), rng, noise)
-    neg_x, neg_groups = negative_windows(sorted((data_dir / "negatives").glob("*.wav")), rng, noise)
+    real_pos = _real_files(real_dir, "positives")
+    real_neg = _real_files(real_dir, "negatives")
+    real_noise = _real_files(real_dir, "background")
+    noise_files = sorted((data_dir / "noise").glob("*.wav")) + real_noise
+    noise = [read_wav(path) for path in noise_files] or [np.zeros(32000, dtype=np.float32)]
+    pos_files = sorted((data_dir / "positives").glob("*.wav")) + real_pos
+    neg_files = sorted((data_dir / "negatives").glob("*.wav")) + real_neg
+    pos_x, pos_groups = positive_windows(pos_files, rng, noise)
+    neg_x, neg_groups = negative_windows(neg_files, rng, noise)
     x = np.vstack([pos_x, neg_x])
     y = np.concatenate([np.ones(len(pos_x), dtype=np.float32), np.zeros(len(neg_x), dtype=np.float32)])
     groups = np.concatenate([pos_groups, neg_groups])
@@ -223,10 +239,17 @@ def train(data_dir: Path, model_path: Path, report_path: Path) -> dict:
         train_one_epoch(model, loader, optimizer, loss_fn)
     probabilities = predict(model, val_x)
     threshold, _ = choose_threshold(probabilities, val_y.astype(int))
+    if threshold_override is not None:
+        threshold = threshold_override
     predicted = probabilities >= threshold
     tn, fp, fn, tp = confusion_matrix(val_y.astype(int), predicted, labels=[0, 1]).ravel()
     report = {
         "samples": {"positive": int(len(pos_x)), "negative": int(len(neg_x)), "val": int(len(val_y))},
+        "real_files": {
+            "positives": len(real_pos),
+            "negatives": len(real_neg),
+            "background": len(real_noise),
+        },
         "threshold": threshold,
         "accuracy": float((tp + tn) / max(1, len(val_y))),
         "precision": float(tp / max(1, tp + fp)),
@@ -264,8 +287,11 @@ def main() -> None:
         "--model", type=Path, default=ROOT / "orthogonal" / "wakeword" / "ortho_wakeword.onnx"
     )
     parser.add_argument("--report", type=Path, default=ROOT / "training" / "wakeword" / "report.json")
+    parser.add_argument("--threshold", type=float, default=None)
+    parser.add_argument("--real", type=Path, default=ROOT / "training" / "wakeword" / "real")
     args = parser.parse_args()
-    print(json.dumps(train(args.data, args.model, args.report), ensure_ascii=False, indent=2))
+    report = train(args.data, args.model, args.report, args.threshold, args.real)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

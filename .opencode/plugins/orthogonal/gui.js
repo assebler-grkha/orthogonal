@@ -12,7 +12,7 @@ module.exports = plugin.defineWindow((ctx) => {
     pill_animation: "dots",
     mode: "auto",
     confirm_mode: "dangerous",
-    tts_provider: "sapi",
+    tts_provider: "silero",
     active_provider: "opencode",
   }
   let speak = true
@@ -46,7 +46,7 @@ module.exports = plugin.defineWindow((ctx) => {
     selects.pill_animation = settings.pill_animation || "dots"
     selects.mode = settings.mode || "auto"
     selects.confirm_mode = settings.confirm_mode || "dangerous"
-    selects.tts_provider = settings.tts_provider || "sapi"
+    selects.tts_provider = settings.tts_provider || "silero"
     selects.active_provider = settings.active_provider || "opencode"
     speak = Boolean(settings.speak)
     notify = Boolean(settings.notify)
@@ -337,7 +337,7 @@ module.exports = plugin.defineWindow((ctx) => {
           options: TTS,
           w: 200,
           onChange: handler((event) => {
-            selects.tts_provider = event.value || "sapi"
+            selects.tts_provider = event.value || "silero"
             changed.Fire()
           }),
         }),
