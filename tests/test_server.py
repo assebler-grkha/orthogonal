@@ -112,11 +112,11 @@ async def test_stdio_server_end_to_end(tmp_path) -> None:
         assert client.fast_calls[0]["text"] == "какая столица Франции?"
         assert client.fast_calls[0]["history"] == []
 
-        result = await peer.call("ask", {"text": "открой https://example.com", "mode": "auto"})
+        result = await peer.call("ask", {"text": "найди в deja прошлые решения", "mode": "auto"})
         assert result["ok"] is True and result["route"] == "action"
         idle = await _wait_for_phase(client, "idle", turn=2)
         assert idle["reply_text"] == "Действие выполнено"
-        assert client.action_calls[0]["text"] == "открой https://example.com"
+        assert client.action_calls[0]["text"] == "найди в deja прошлые решения"
         assert client.action_calls[0]["history"] == [
             {"role": "user", "text": "какая столица Франции?"},
             {"role": "assistant", "text": "Быстрый ответ"},

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "deskdive": {
+        "type": "local",
+        "command": [
+          "C:\\Users\\Gregory\\Downloads\\deskdive-x86_64-pc-windows-msvc\\deskdive.exe",
+          "mcp",
+          "--headless"
+        ]
+      }
+    }
+  }
+}

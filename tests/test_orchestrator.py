@@ -245,6 +245,44 @@ async def test_reply_is_spoken_sentence_by_sentence() -> None:
 
 
 @pytest.mark.asyncio
+async def test_fast_local_action_skips_model_and_handles_media_and_url() -> None:
+    from orthogonal.tools.registry import ToolRegistry
+    from orthogonal.tools.windows import register_windows_tools
+
+    opened: list[str] = []
+    keys: list[str] = []
+    registry = ToolRegistry()
+    register_windows_tools(registry, opener=opened.append, media_key=keys.append, type_text=lambda _t: None)
+    bridge = FakeBridge()
+    tts = FakeTts()
+    orch = Orchestrator(Settings(speak=True), FakeStt(), tts, bridge, registry)
+    started = await orch.ask("открой ютуб")
+    assert started["route"] == "fast"
+    await _wait_idle(orch)
+    assert opened == ["https://www.youtube.com"]
+    assert bridge.fast == [] and bridge.actions == []
+    assert tts.spoken == ["Открыл сайт"]
+    started = await orch.ask("сделай громче")
+    assert started["route"] == "fast"
+    await _wait_idle(orch)
+    assert keys == ["volume_up"] * 5
+    started = await orch.ask("поставь на паузу")
+    await _wait_idle(orch)
+    assert keys.count("play_pause") == 1
+    assert bridge.fast == [] and bridge.actions == []
+
+
+@pytest.mark.asyncio
+async def test_explicit_action_mode_bypasses_fast_actions() -> None:
+    bridge = FakeBridge()
+    orch = Orchestrator(Settings(speak=False), FakeStt(), FakeTts(), bridge)
+    started = await orch.ask("сделай громче", "action")
+    assert started["route"] == "action"
+    await _wait_idle(orch)
+    assert bridge.actions[0][0] == "сделай громче"
+
+
+@pytest.mark.asyncio
 async def test_empty_transcript_returns_to_idle() -> None:
     stt = FakeStt("")
     orch = Orchestrator(Settings(), stt, FakeTts(), FakeBridge())

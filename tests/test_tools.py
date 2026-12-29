@@ -66,7 +66,13 @@ async def test_windows_tools_with_fakes() -> None:
     opened: list[str] = []
     keys: list[str] = []
     registry = ToolRegistry()
-    register_windows_tools(registry, opener=opened.append, media_key=keys.append, type_text=lambda _t: None)
+    register_windows_tools(
+        registry,
+        opener=opened.append,
+        media_key=keys.append,
+        type_text=lambda _t: None,
+        app_resolver=lambda name: "calc.exe" if name == "калькулятор" else None,
+    )
     assert (
         await registry.call("open_url", {"url": "https://example.com"}, confirm_mode="never")
         == "Открыл https://example.com"
@@ -74,5 +80,11 @@ async def test_windows_tools_with_fakes() -> None:
     with pytest.raises(ToolError):
         await registry.call("open_url", {"url": "javascript:alert(1)"}, confirm_mode="never")
     await registry.call("media_key", {"action": "play_pause"}, confirm_mode="never")
-    assert opened == ["https://example.com"]
-    assert keys == ["play_pause"]
+    await registry.call("media_key", {"action": "volume_up", "steps": 3}, confirm_mode="never")
+    assert (
+        await registry.call("open_app", {"name": "калькулятор"}, confirm_mode="never") == "Открыл калькулятор"
+    )
+    with pytest.raises(ToolError):
+        await registry.call("open_app", {"name": "неизвестное"}, confirm_mode="never")
+    assert opened == ["https://example.com", "calc.exe"]
+    assert keys == ["play_pause", "volume_up", "volume_up", "volume_up"]

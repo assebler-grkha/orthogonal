@@ -22,6 +22,60 @@ _MEDIA_KEYS = {
     "volume_up": 0xAF,
     "volume_down": 0xAE,
 }
+_APP_ALIASES = {
+    "калькулятор": "calc.exe",
+    "calculator": "calc.exe",
+    "блокнот": "notepad.exe",
+    "notepad": "notepad.exe",
+    "paint": "mspaint.exe",
+    "паинт": "mspaint.exe",
+    "рисование": "mspaint.exe",
+    "проводник": "explorer.exe",
+    "explorer": "explorer.exe",
+    "диспетчер задач": "taskmgr.exe",
+    "task manager": "taskmgr.exe",
+    "taskmgr": "taskmgr.exe",
+    "настройки": "ms-settings:",
+    "settings": "ms-settings:",
+    "терминал": "wt.exe",
+    "terminal": "wt.exe",
+    "cmd": "cmd.exe",
+    "командная строка": "cmd.exe",
+    "powershell": "powershell.exe",
+}
+_START_MENU_DIRS = (
+    Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+    Path(os.environ.get("PROGRAMDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+)
+
+
+def _normalize_name(value: str) -> str:
+    return " ".join(value.replace("ё", "е").casefold().split())
+
+
+def resolve_app(name: str, start_menu_dirs: tuple[Path, ...] | None = None) -> str | None:
+    normalized = _normalize_name(name)
+    if not normalized:
+        return None
+    alias = _APP_ALIASES.get(normalized)
+    if alias is not None:
+        return alias
+    directories = start_menu_dirs if start_menu_dirs is not None else _START_MENU_DIRS
+    partial: str | None = None
+    for directory in directories:
+        if not directory.is_dir():
+            continue
+        try:
+            shortcuts = list(directory.rglob("*.lnk"))
+        except OSError:
+            continue
+        for shortcut in shortcuts:
+            stem = _normalize_name(shortcut.stem)
+            if stem == normalized:
+                return str(shortcut)
+            if partial is None and normalized in stem:
+                partial = str(shortcut)
+    return partial
 
 
 def _startfile(target: str) -> None:
@@ -66,10 +120,12 @@ def register_windows_tools(
     opener: Callable[[str], None] | None = None,
     media_key: Callable[[str], None] | None = None,
     type_text: Callable[[str], None] | None = None,
+    app_resolver: Callable[[str], str | None] | None = None,
 ) -> None:
     open_fn = opener or _startfile
     media_fn = media_key or _press_media_key
     type_fn = type_text or _type_text
+    app_fn = app_resolver or resolve_app
 
     async def open_url(args: dict[str, Any]) -> str:
         url = str(args.get("url", "")).strip()
@@ -90,8 +146,24 @@ def register_windows_tools(
 
     async def media(args: dict[str, Any]) -> str:
         action = str(args.get("action", "")).strip()
-        await asyncio.to_thread(media_fn, action)
+        raw_steps = args.get("steps", 1)
+        try:
+            steps = max(1, min(20, int(raw_steps)))
+        except (TypeError, ValueError):
+            steps = 1
+        for _ in range(steps):
+            await asyncio.to_thread(media_fn, action)
         return f"Медиа: {action}"
+
+    async def open_app(args: dict[str, Any]) -> str:
+        raw = str(args.get("name", "")).strip()
+        if not raw:
+            raise ToolError("Пустое название приложения")
+        target = app_fn(raw)
+        if not target:
+            raise ToolError(f"Приложение не найдено: {raw}")
+        await asyncio.to_thread(open_fn, target)
+        return f"Открыл {raw}"
 
     async def type_text(args: dict[str, Any]) -> str:
         text = str(args.get("text", ""))
@@ -102,5 +174,6 @@ def register_windows_tools(
 
     registry.register(ToolSpec("open_url", "Открыть URL в браузере", "safe", open_url))
     registry.register(ToolSpec("open_path", "Открыть файл или папку", "safe", open_path))
+    registry.register(ToolSpec("open_app", "Открыть приложение или окно", "safe", open_app))
     registry.register(ToolSpec("media_key", "Управление медиа/громкостью", "safe", media))
     registry.register(ToolSpec("type_text", "Вставить текст в активное окно", "dangerous", type_text))

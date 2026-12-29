@@ -14,7 +14,8 @@ from typing import Any
 
 from orthogonal.bridge import Bridge
 from orthogonal.config import Settings
-from orthogonal.errors import SttError, ToolError
+from orthogonal.errors import SttError, ToolDenied, ToolError
+from orthogonal.fast_actions import FastAction, parse_fast_action
 from orthogonal.memory import ConversationMemory
 from orthogonal.progress import ProgressContext, await_with_progress
 from orthogonal.providers import build_messages, chat_completion, find_provider
@@ -88,7 +89,12 @@ class Orchestrator:
             return {"ok": False, "error": "Пустой запрос"}
         if self._busy():
             return {"ok": False, "error": "Ассистент занят предыдущим запросом"}
-        route = decide_route(message, mode, self.settings.mode)
+        fast_action = (
+            None
+            if mode == "action" or (mode == "auto" and self.settings.mode == "action")
+            else parse_fast_action(message)
+        )
+        route = "fast" if fast_action is not None else decide_route(message, mode, self.settings.mode)
         self.state.turn_id += 1
         turn = self.state.turn_id
         self.state.user_text = message
@@ -99,31 +105,41 @@ class Orchestrator:
         self.state.route = route
         self.state.set_phase(Phase.THINKING)
         await self._emit()
-        self._task = asyncio.create_task(self._run_turn(turn, route, message, resume_listening))
+        self._task = asyncio.create_task(self._run_turn(turn, route, message, resume_listening, fast_action))
         return {"ok": True, "route": route, "turn": turn}
 
-    async def _run_turn(self, turn: int, route: str, text: str, resume_listening: bool = False) -> None:
+    async def _run_turn(
+        self,
+        turn: int,
+        route: str,
+        text: str,
+        resume_listening: bool = False,
+        fast_action: FastAction | None = None,
+    ) -> None:
         resume = False
         try:
             history = self.memory.snapshot()
-            if route == "fast":
-                work = asyncio.create_task(self._fast_reply(text, history))
-                restore_phase = Phase.THINKING
+            if fast_action is not None:
+                reply = await self._execute_fast_action(fast_action)
             else:
-                self.state.set_phase(Phase.ACTING)
-                await self._emit()
-                work = asyncio.create_task(self.bridge.run_action(text, history))
-                restore_phase = Phase.ACTING
-            try:
-                ctx = ProgressContext(
-                    self.settings, self.bridge, self.state, self.tts, self._emit, restore_phase
-                )
-                reply = await await_with_progress(work, text, turn, ctx)
-            finally:
-                if not work.done():
-                    work.cancel()
-                    with contextlib.suppress(asyncio.CancelledError, Exception):
-                        await work
+                if route == "fast":
+                    work = asyncio.create_task(self._fast_reply(text, history))
+                    restore_phase = Phase.THINKING
+                else:
+                    self.state.set_phase(Phase.ACTING)
+                    await self._emit()
+                    work = asyncio.create_task(self.bridge.run_action(text, history))
+                    restore_phase = Phase.ACTING
+                try:
+                    ctx = ProgressContext(
+                        self.settings, self.bridge, self.state, self.tts, self._emit, restore_phase
+                    )
+                    reply = await await_with_progress(work, text, turn, ctx)
+                finally:
+                    if not work.done():
+                        work.cancel()
+                        with contextlib.suppress(asyncio.CancelledError, Exception):
+                            await work
             reply_text = str(reply or "").strip()
             if not reply_text:
                 raise RuntimeError("Модель вернула пустой ответ")
@@ -158,6 +174,17 @@ class Orchestrator:
                 self._task = None
         if resume and self.state.turn_id == turn:
             await self.start_listening()
+
+    async def _execute_fast_action(self, action: FastAction) -> str:
+        self.state.set_phase(Phase.ACTING)
+        await self._emit()
+        try:
+            await self.call_tool(action.tool, action.args)
+        except ToolDenied:
+            return "Отменил действие."
+        except ToolError as err:
+            return f"Не получилось: {err}"
+        return action.reply
 
     async def _fast_reply(self, text: str, history: list[dict[str, str]]) -> str:
         provider = (
