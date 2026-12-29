@@ -1,0 +1,168 @@
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from orthogonal.config import Settings
+from orthogonal.orchestrator import Orchestrator
+
+
+class FakeStt:
+    def __init__(self, text: str = "привет") -> None:
+        self.text = text
+        self.started = 0
+        self.stopped = 0
+        self.cancelled = 0
+
+    async def start_dictation(self) -> None:
+        self.started += 1
+
+    async def stop_dictation(self) -> str:
+        self.stopped += 1
+        return self.text
+
+    async def cancel_dictation(self) -> None:
+        self.cancelled += 1
+
+
+class FakeTts:
+    name = "fake"
+
+    def __init__(self) -> None:
+        self.spoken: list[str] = []
+        self.stopped = 0
+
+    async def speak(self, text: str) -> None:
+        self.spoken.append(text)
+
+    async def stop(self) -> None:
+        self.stopped += 1
+
+
+class FakeBridge:
+    def __init__(self) -> None:
+        self.fast: list[tuple[str, list]] = []
+        self.actions: list[tuple[str, list]] = []
+
+    async def fast_answer(self, text: str, history: list[dict[str, str]]) -> str:
+        self.fast.append((text, history))
+        return "ответ"
+
+    async def run_action(self, text: str, history: list[dict[str, str]]) -> str:
+        self.actions.append((text, history))
+        return "сделано"
+
+    async def confirm(self, text: str, tool: str, args: dict, risk: str) -> bool:
+        return True
+
+
+async def _wait_idle(orch: Orchestrator, timeout: float = 2.0) -> None:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while orch.snapshot()["phase"] != "idle":
+        if loop.time() > deadline:
+            raise AssertionError(f"not idle: {orch.snapshot()}")
+        await asyncio.sleep(0.01)
+
+
+@pytest.mark.asyncio
+async def test_listening_flow_sends_transcript_to_fast_path() -> None:
+    stt = FakeStt("как дела?")
+    tts = FakeTts()
+    bridge = FakeBridge()
+    orch = Orchestrator(Settings(speak=True), stt, tts, bridge)
+    started = await orch.start_listening()
+    assert started == {"ok": True}
+    assert orch.snapshot()["phase"] == "listening"
+    result = await orch.stop_listening()
+    assert result["ok"] is True and result["text"] == "как дела?"
+    await _wait_idle(orch)
+    assert bridge.fast[0][0] == "как дела?"
+    assert tts.spoken == ["ответ"]
+    assert orch.memory.snapshot() == [
+        {"role": "user", "text": "как дела?"},
+        {"role": "assistant", "text": "ответ"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_tool_confirmation_sets_permission_state() -> None:
+    from orthogonal.tools.registry import ToolRegistry, ToolSpec
+
+    seen: list[tuple[str, str]] = []
+    states: list[dict] = []
+
+    async def emit(snapshot: dict) -> None:
+        states.append(snapshot)
+
+    class ConfirmBridge(FakeBridge):
+        async def confirm(self, text: str, tool: str, args: dict, risk: str) -> bool:
+            seen.append((tool, orch.snapshot()["permission"]))
+            return True
+
+    async def handler(_args: dict) -> str:
+        return "ok"
+
+    registry = ToolRegistry()
+    registry.register(ToolSpec("danger", "danger tool", "dangerous", handler))
+    orch = Orchestrator(
+        Settings(confirm_mode="dangerous"), FakeStt(), FakeTts(), ConfirmBridge(), registry, emit
+    )
+    assert await orch.call_tool("danger", {}) == "ok"
+    assert seen == [("danger", "danger")]
+    assert orch.snapshot()["permission"] == ""
+    assert any(state["permission"] == "danger" for state in states)
+
+
+@pytest.mark.asyncio
+async def test_reply_is_spoken_sentence_by_sentence() -> None:
+    class LongBridge(FakeBridge):
+        async def fast_answer(self, text: str, history: list[dict[str, str]]) -> str:
+            self.fast.append((text, history))
+            return "Первое предложение. Второе предложение!"
+
+    tts = FakeTts()
+    orch = Orchestrator(Settings(speak=True), FakeStt(), tts, LongBridge())
+    await orch.ask("расскажи")
+    await _wait_idle(orch)
+    assert tts.spoken == ["Первое предложение.", "Второе предложение!"]
+    assert orch.snapshot()["partial"] == "Первое предложение. Второе предложение!"
+
+
+@pytest.mark.asyncio
+async def test_empty_transcript_returns_to_idle() -> None:
+    stt = FakeStt("")
+    orch = Orchestrator(Settings(), stt, FakeTts(), FakeBridge())
+    await orch.start_listening()
+    result = await orch.stop_listening()
+    assert result == {"ok": True, "text": "", "route": ""}
+    assert orch.snapshot()["phase"] == "idle"
+
+
+@pytest.mark.asyncio
+async def test_cancel_while_listening_cancels_dictation() -> None:
+    stt = FakeStt()
+    tts = FakeTts()
+    orch = Orchestrator(Settings(), stt, tts, FakeBridge())
+    await orch.start_listening()
+    result = await orch.cancel()
+    assert result["ok"] is True
+    assert stt.cancelled == 1
+    assert tts.stopped == 1
+    assert orch.snapshot()["phase"] == "idle"
+
+
+@pytest.mark.asyncio
+async def test_busy_rejects_second_ask() -> None:
+    class SlowBridge(FakeBridge):
+        async def fast_answer(self, text: str, history: list[dict[str, str]]) -> str:
+            await asyncio.sleep(0.1)
+            return "медленно"
+
+    orch = Orchestrator(Settings(speak=False), FakeStt(), FakeTts(), SlowBridge())
+    first = await orch.ask("привет")
+    second = await orch.ask("ещё")
+    assert first["ok"] is True
+    assert second["ok"] is False
+    await _wait_idle(orch)

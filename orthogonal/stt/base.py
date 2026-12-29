@@ -1,0 +1,13 @@
+"""Speech-to-text provider interface."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Protocol
+
+
+class SttProvider(Protocol):
+    async def start_dictation(self) -> None: ...
+    async def stop_dictation(self) -> str: ...
+    async def cancel_dictation(self) -> None: ...
+    async def transcribe_file(self, path: Path) -> str: ...

@@ -1,0 +1,101 @@
+"""Windows system action tools."""
+
+from __future__ import annotations
+
+import asyncio
+import ctypes
+import os
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from orthogonal.errors import ToolError
+from orthogonal.tools.registry import ToolRegistry, ToolSpec
+
+_MEDIA_KEYS = {
+    "play_pause": 0xB3,
+    "next": 0xB0,
+    "prev": 0xB1,
+    "mute": 0xAD,
+    "volume_up": 0xAF,
+    "volume_down": 0xAE,
+}
+
+
+def _startfile(target: str) -> None:
+    if sys.platform != "win32":
+        raise ToolError("Доступно только в Windows")
+    os.startfile(target)  # type: ignore[attr-defined]
+
+
+def _press_media_key(action: str) -> None:
+    if sys.platform != "win32":
+        raise ToolError("Доступно только в Windows")
+    vk = _MEDIA_KEYS.get(action)
+    if vk is None:
+        raise ToolError(f"Неизвестное медиа-действие: {action}")
+    user32 = ctypes.windll.user32
+    user32.keybd_event(vk, 0, 0, 0)
+    user32.keybd_event(vk, 0, 2, 0)
+
+
+def _type_text(text: str) -> None:
+    if sys.platform != "win32":
+        raise ToolError("Доступно только в Windows")
+    env = os.environ.copy()
+    env["ORTHOGONAL_TYPE_TEXT"] = text
+    script = (
+        "Set-Clipboard -Value $env:ORTHOGONAL_TYPE_TEXT; "
+        "$w = New-Object -ComObject WScript.Shell; "
+        "Start-Sleep -Milliseconds 80; $w.SendKeys('^v')"
+    )
+    subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], env=env, check=False
+    )
+
+
+def register_windows_tools(
+    registry: ToolRegistry,
+    opener: Callable[[str], None] | None = None,
+    media_key: Callable[[str], None] | None = None,
+    type_text: Callable[[str], None] | None = None,
+) -> None:
+    open_fn = opener or _startfile
+    media_fn = media_key or _press_media_key
+    type_fn = type_text or _type_text
+
+    async def open_url(args: dict[str, Any]) -> str:
+        url = str(args.get("url", "")).strip()
+        if not url.startswith(("http://", "https://")):
+            raise ToolError("URL должен начинаться с http:// или https://")
+        await asyncio.to_thread(open_fn, url)
+        return f"Открыл {url}"
+
+    async def open_path(args: dict[str, Any]) -> str:
+        raw = str(args.get("path", "")).strip()
+        if not raw:
+            raise ToolError("Пустой путь")
+        path = Path(raw).expanduser()
+        if not path.exists():
+            raise ToolError(f"Путь не найден: {raw}")
+        await asyncio.to_thread(open_fn, str(path))
+        return f"Открыл {raw}"
+
+    async def media(args: dict[str, Any]) -> str:
+        action = str(args.get("action", "")).strip()
+        await asyncio.to_thread(media_fn, action)
+        return f"Медиа: {action}"
+
+    async def type_text(args: dict[str, Any]) -> str:
+        text = str(args.get("text", ""))
+        if not text:
+            raise ToolError("Пустой текст")
+        await asyncio.to_thread(type_fn, text)
+        return "Текст вставлен"
+
+    registry.register(ToolSpec("open_url", "Открыть URL в браузере", "safe", open_url))
+    registry.register(ToolSpec("open_path", "Открыть файл или папку", "safe", open_path))
+    registry.register(ToolSpec("media_key", "Управление медиа/громкостью", "safe", media))
+    registry.register(ToolSpec("type_text", "Вставить текст в активное окно", "dangerous", type_text))

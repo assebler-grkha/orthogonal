@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+import pytest
+
+from orthogonal.config import Settings
+from orthogonal.errors import TtsError
+from orthogonal.tts.base import NullTts
+from orthogonal.tts.piper import PiperTts
+from orthogonal.tts.registry import available_tts, build_tts, register_tts
+from orthogonal.tts.sapi import SapiTts
+from orthogonal.tts.silero import SileroTts
+from orthogonal.tts.text import clean_for_speech, split_for_speech
+
+
+def test_clean_for_speech() -> None:
+    text = "**Привет** [ссылка](https://x.y) `код` ```py\nprint(1)\n``` конец"
+    cleaned = clean_for_speech(text)
+    assert "Привет" in cleaned
+    assert "ссылка" in cleaned
+    assert "https" not in cleaned
+    assert "print" not in cleaned
+    assert "**" not in cleaned
+    assert "  " not in cleaned
+
+
+def test_split_for_speech_by_sentences() -> None:
+    assert split_for_speech("Первое предложение. Второе! Третье?") == [
+        "Первое предложение.",
+        "Второе!",
+        "Третье?",
+    ]
+    assert split_for_speech("**Одно** без знака") == ["Одно без знака"]
+    assert split_for_speech("   ") == []
+
+
+def test_registry_builds_builtin_providers() -> None:
+    assert {"sapi", "piper", "silero", "none"} <= set(available_tts())
+    assert isinstance(build_tts(Settings(tts_provider="none")), NullTts)
+    assert isinstance(build_tts(Settings(tts_provider="sapi")), SapiTts)
+    assert isinstance(build_tts(Settings(tts_provider="piper")), PiperTts)
+    assert isinstance(build_tts(Settings(tts_provider="silero")), SileroTts)
+
+
+def test_registry_allows_custom_provider() -> None:
+    class CustomTts(NullTts):
+        name = "custom"
+
+    register_tts("custom", lambda _settings: CustomTts())
+    provider = build_tts(Settings(tts_provider="custom"))
+    assert provider.name == "custom"
+
+
+@pytest.mark.asyncio
+async def test_piper_without_paths_raises() -> None:
+    with pytest.raises(TtsError):
+        await PiperTts().speak("привет")
+
+
+@pytest.mark.asyncio
+async def test_silero_stub_raises() -> None:
+    with pytest.raises(TtsError):
+        await SileroTts().speak("привет")
+
+
+@pytest.mark.asyncio
+async def test_null_tts_is_noop() -> None:
+    tts = NullTts()
+    await tts.speak("привет")
+    await tts.stop()

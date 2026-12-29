@@ -1,0 +1,131 @@
+"""JSON-RPC server exposed to the OpenCode plugin."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from pathlib import Path
+from typing import Any
+
+from orthogonal import __version__
+from orthogonal.bridge import RpcBridge
+from orthogonal.config import Settings, default_config_path, save_settings, update_settings
+from orthogonal.errors import ToolDenied, ToolError
+from orthogonal.orchestrator import Orchestrator
+from orthogonal.protocol import ERR_BUSY, JSON, RpcError, ready_params
+from orthogonal.rpc import JsonRpcPeer
+from orthogonal.stt.hex import HexStt
+from orthogonal.tools.registry import ToolRegistry
+from orthogonal.tools.windows import register_windows_tools
+from orthogonal.tts.registry import build_tts
+
+log = logging.getLogger(__name__)
+
+
+class OrthogonalServer:
+    def __init__(
+        self,
+        peer: JsonRpcPeer,
+        settings: Settings,
+        tools: ToolRegistry | None = None,
+        settings_path: Path | None = None,
+        stt: Any = None,
+        tts: Any = None,
+    ) -> None:
+        self.peer = peer
+        self.settings = settings
+        self.settings_path = settings_path or default_config_path()
+        self.stop_event = asyncio.Event()
+        self.tools = tools if tools is not None else ToolRegistry()
+        if not self.tools.list():
+            register_windows_tools(self.tools)
+        stt_provider = stt if stt is not None else HexStt(settings.hex_path)
+        tts_provider = tts if tts is not None else build_tts(settings)
+        self.bridge = RpcBridge(peer)
+        self.orchestrator = Orchestrator(
+            settings=settings,
+            stt=stt_provider,
+            tts=tts_provider,
+            bridge=self.bridge,
+            tools=self.tools,
+            emit_state=self._emit_state,
+        )
+        self._register_methods()
+
+    async def _emit_state(self, snapshot: dict[str, Any]) -> None:
+        await self.peer.notify("state.changed", snapshot)
+
+    def _register_methods(self) -> None:
+        peer = self.peer
+        peer.register("ping", self._ping)
+        peer.register("get_state", lambda _p: self.orchestrator.snapshot())
+        peer.register("get_settings", lambda _p: {"settings": self.settings.to_dict()})
+        peer.register("set_settings", self._set_settings)
+        peer.register("ask", self._ask)
+        peer.register("start_listening", lambda _p: self.orchestrator.start_listening())
+        peer.register("stop_listening", lambda _p: self.orchestrator.stop_listening())
+        peer.register("cancel", lambda _p: self.orchestrator.cancel())
+        peer.register("confirm_response", self._confirm_response)
+        peer.register("tool.call", self._tool_call)
+        peer.register("shutdown", self._shutdown)
+
+    def _ping(self, _params: JSON) -> JSON:
+        return {"pong": True, "version": __version__}
+
+    async def _set_settings(self, params: JSON) -> JSON:
+        patch = params.get("patch")
+        if not isinstance(patch, dict):
+            raise RpcError(-32602, "patch должен быть объектом")
+        new_settings = update_settings(self.settings, patch)
+        try:
+            save_settings(new_settings, self.settings_path)
+        except OSError as err:
+            log.warning("Failed to save settings: %s", err)
+        self.settings = new_settings
+        tts = build_tts(new_settings)
+        self.orchestrator.set_runtime(new_settings, tts)
+        return {"settings": new_settings.to_dict()}
+
+    async def _ask(self, params: JSON) -> JSON:
+        text = params.get("text")
+        if not isinstance(text, str):
+            raise RpcError(-32602, "text должен быть строкой")
+        mode = params.get("mode", "auto")
+        if mode not in ("auto", "fast", "action"):
+            raise RpcError(-32602, "mode должен быть auto, fast или action")
+        result = await self.orchestrator.ask(text, mode)
+        if not result.get("ok") and result.get("error") == "Ассистент занят предыдущим запросом":
+            raise RpcError(ERR_BUSY, result["error"])
+        return result
+
+    async def _confirm_response(self, params: JSON) -> JSON:
+        request_id = str(params.get("request_id", ""))
+        if not self.bridge.resolve_confirm(request_id, bool(params.get("approved"))):
+            return {"ok": False, "error": "Нет ожидающего подтверждения"}
+        return {"ok": True}
+
+    async def _tool_call(self, params: JSON) -> JSON:
+        name = params.get("name")
+        if not isinstance(name, str) or not name:
+            raise RpcError(-32602, "name должен быть строкой")
+        args = params.get("args") or {}
+        if not isinstance(args, dict):
+            raise RpcError(-32602, "args должен быть объектом")
+        try:
+            result = await self.orchestrator.call_tool(name, args)
+        except ToolDenied as err:
+            return {"ok": False, "denied": True, "error": str(err)}
+        except ToolError as err:
+            return {"ok": False, "error": str(err)}
+        return {"ok": True, "result": result}
+
+    async def _shutdown(self, _params: JSON) -> JSON:
+        # Let the JSON-RPC response flush before the stdio loop closes.
+        asyncio.get_running_loop().call_later(0.05, self.stop_event.set)
+        return {"ok": True}
+
+    async def start(self) -> None:
+        await self.peer.notify("ready", ready_params())
+
+    async def shutdown(self) -> None:
+        await self.orchestrator.shutdown()

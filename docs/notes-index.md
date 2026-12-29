@@ -1,0 +1,32 @@
+# Project Operational Notes & Decisions Index
+
+> Документ детальных проектных заметок, соглашений и ссылок на архитектурные решения.
+
+## Операционные заметки и соглашения
+- **Схема версионирования**: SemVer (`MAJOR.MINOR.PATCH`), сейчас `0.1.0`.
+- **Форматирование**: Ruff, длина строки 110.
+- **Ветки Git**: `main` — стабильная ветка, фичи через `feat/*`, багфиксы через `fix/*`.
+- **Python**: 3.11+, ядро — stdlib; тяжёлые зависимости (torch/ONNX/audio) — опционально на этапах TTS/wake word.
+- **Тесты**: `python -m pytest` (unit + интеграционный stdio-тест поднимает `python -m orthogonal serve`).
+- **Протокол**: JSON-RPC 2.0 по stdio, по одному сообщению на строку; stdout — только протокол, логи — stderr.
+- **Windows-нюанс**: `__main__` завершает процесс через `os._exit`, потому что daemon-поток чтения stdin может блокироваться в `readline` при финализации интерпретатора.
+- **Hex CLI**: `dictation start --json`, `dictation stop --print --json` (exit 4 = no-speech), `transcribe <file> --json`. Живой `transcribe`: exit 0 → `{"version":6,"status":"transcript","text":"..."}`; exit 4 → `{"version":6,"status":"error","code":"no-speech","message":"..."}`.
+- **TTS-поток**: `split_for_speech` режет очищенный ответ на предложения; оркестратор озвучивает по одному и обновляет `state.partial`.
+
+## Ссылки на решения (ADR)
+- [0001: Инициализация базовой архитектуры и агентных стандартов](decisions/0001-initial-architecture.md)
+- [0002: Архитектура Orthogonal (sidecar + плагин OpenCode)](decisions/0002-orthogonal-architecture.md)
+
+## Спецификации и планы
+- [Спека Orthogonal v1](specs/orthogonal-v1.md)
+- [План основы на Python](plans/0001-python-foundation.md)
+- [Прогресс и точка продолжения](progress.md)
+
+## Реестр технического долга и маркеры (AGENT:*)
+- Все временные моки, стабы и хардкод маркируются тегами `AGENT:MOCK`, `AGENT:STUB`, `AGENT:HARDCODE`.
+- Быстрый поиск долгов: `rg "AGENT:(MOCK|STUB|HARDCODE|TEMP)"`
+- Текущие: `orthogonal/tts/silero.py` (`AGENT:STUB` — Silero ожидает установки модели/рантайма), `orthogonal/wakeword/base.py` (`AGENT:STUB` — модель «Орто» обучается отдельно).
+- Валидация чистоты кода и отсутствия неразмеченного долга: `aislop_aislop_scan`
+
+## Архив подводных камней (Вытесненные из AGENTS.md)
+*Детальные записи и архивные кейсы хранятся в AgentDB с фильтром `project: "Orthogonal"`.*

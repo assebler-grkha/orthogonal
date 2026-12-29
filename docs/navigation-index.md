@@ -1,0 +1,37 @@
+# Detailed Navigation & Symbol Index
+
+> Документ детального роутинга по проекту. Загружается агентом только при необходимости глубокого поиска по кодовой базе (сохраняет контекст `AGENTS.md` компактным).
+
+## Карта модулей и ответственности
+
+| Модуль / Каталог | Назначение | Ключевые файлы / Символы |
+|---|---|---|
+| `orthogonal/__main__.py` | Точка входа sidecar, stdio-сервер | `main`, `serve_stdio` |
+| `orthogonal/config.py` | Настройки JSON + валидация | `Settings`, `load_settings`, `save_settings`, `update_settings`, `default_config_path` |
+| `orthogonal/protocol.py` | JSON-RPC 2.0 сообщения и коды ошибок | `RpcError`, `request`, `notification`, `response`, `error_response` |
+| `orthogonal/rpc.py` | Двусторонний JSON-RPC peer и транспорты | `JsonRpcPeer`, `StdioTransport`, `StreamTransport`, `Transport` |
+| `orthogonal/state.py` | Фазы и снимок состояния для пилюли | `Phase`, `State`, `snapshot` |
+| `orthogonal/memory.py` | Память последних 5 реплик | `ConversationMemory`, `Message` |
+| `orthogonal/router.py` | Эвристики fast/action | `decide_route` |
+| `orthogonal/bridge.py` | Вызовы плагина OpenCode | `RpcBridge` (`fast_answer`, `run_action`, `confirm`, `resolve_confirm`) |
+| `orthogonal/orchestrator.py` | Пайплайн listen→STT→route→answer→TTS | `Orchestrator` (`ask`, `start_listening`, `stop_listening`, `cancel`, `call_tool`, `_run_turn`) |
+| `orthogonal/server.py` | RPC-методы плагина | `OrthogonalServer` (`get_state`, `ask`, `set_settings`, `tool.call`…) |
+| `orthogonal/stt/` | STT-провайдеры | `hex.py`: `HexStt`, `CommandResult`, `run_subprocess`; `base.py`: `SttProvider` |
+| `orthogonal/tts/` | TTS-провайдеры и реестр | `registry.py`: `register_tts`, `build_tts`; `sapi.py`: `SapiTts`; `piper.py`: `PiperTts`; `silero.py`: `SileroTts`; `text.py`: `clean_for_speech`, `split_for_speech` |
+| `orthogonal/tools/` | Инструменты и подтверждения | `registry.py`: `ToolRegistry`, `ToolSpec`; `windows.py`: `register_windows_tools` |
+| `orthogonal/wakeword/` | Интерфейс детектора «Орто» | `base.py`: `WakeWordDetector`, `NullWakeWordDetector` |
+| `tests/` | Unit + интеграционный stdio | `test_server.py`, `test_rpc.py`, `test_bridge.py`, `test_hex.py`, `test_tools.py`, `test_tts.py`, `test_router.py`, `test_memory.py`, `test_config.py`, `test_orchestrator.py` |
+| `docs/` | Спека, архитектура, протокол, план, ADR | `specs/orthogonal-v1.md`, `architecture/overview.md`, `architecture/protocol.md`, `plans/0001-python-foundation.md` |
+
+## Ключевые контракты
+
+- `docs/progress.md` — точка продолжения: что готово, что не проверено, следующие шаги.
+- `docs/architecture/protocol.md` — JSON-RPC методы `get_state`, `ask`, `start_listening`, `stop_listening`, `cancel`, `confirm_response`, `tool.call`, `shutdown`, `ping`; обратные `opencode.fast_answer`, `opencode.action`, `ui.confirm`; уведомления `ready`, `state.changed`.
+- `Settings` (`orthogonal/config.py`) — единственный источник настроек; поля: `mode`, `wake_word`, `wake_enabled`, `hotkey`, `hex_path`, `speak`, `tts_provider`, `tts_voice`, `tts_rate`, `piper_path`, `piper_model`, `silero_model`, `silero_voice`, `confirm_mode`, `conversation_limit`, `log_level`.
+- `ToolSpec.risk`: `safe` | `dangerous`, политика `confirm_mode`: `all` | `dangerous` | `never`.
+
+## Рекомендации для агентов
+
+1. Для детального исследования используйте `codebase-memory-mcp` (`codebase-memory-mcp_search_graph`, `codebase-memory-mcp_trace_path`).
+2. При добавлении подсистем вносите их в таблицу выше.
+3. stdout sidecar — только JSON-RPC; отладка — через stderr.

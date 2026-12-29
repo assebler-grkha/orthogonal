@@ -1,0 +1,69 @@
+"""Entrypoint: `python -m orthogonal serve`."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import contextlib
+import logging
+import os
+import sys
+
+from orthogonal.config import load_settings
+from orthogonal.rpc import JsonRpcPeer, StdioTransport
+from orthogonal.server import OrthogonalServer
+
+
+def _configure_logging(level: str = "info") -> None:
+    logging.basicConfig(
+        stream=sys.stderr,
+        level=getattr(logging, level.upper(), logging.INFO),
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+
+
+async def serve_stdio() -> int:
+    settings = load_settings()
+    _configure_logging(settings.log_level)
+    transport = StdioTransport()
+    peer = JsonRpcPeer(transport)
+    server = OrthogonalServer(peer, settings)
+    run_task = asyncio.create_task(peer.run())
+    stop_task = asyncio.create_task(server.stop_event.wait())
+    try:
+        await server.start()
+        done, _pending = await asyncio.wait({run_task, stop_task}, return_when=asyncio.FIRST_COMPLETED)
+        if stop_task in done:
+            await peer.close()
+            run_task.cancel()
+            await asyncio.gather(run_task, return_exceptions=True)
+        else:
+            stop_task.cancel()
+            await asyncio.gather(stop_task, return_exceptions=True)
+    finally:
+        await server.shutdown()
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="orthogonal", description="Orthogonal voice sidecar")
+    sub = parser.add_subparsers(dest="command")
+    sub.add_parser("serve", help="Run JSON-RPC server over stdio")
+    args = parser.parse_args(argv)
+    if args.command in (None, "serve"):
+        try:
+            return asyncio.run(serve_stdio())
+        except KeyboardInterrupt:
+            return 0
+    parser.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    exit_code = main()
+    with contextlib.suppress(Exception):
+        sys.stdout.flush()
+        sys.stderr.flush()
+    # Daemon stdin-reader thread may still block in readline on Windows;
+    # bypass interpreter finalization to avoid a shutdown access violation.
+    os._exit(exit_code)
