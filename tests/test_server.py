@@ -64,7 +64,7 @@ async def _wait_for_phase(client: ChildClient, phase: str, turn: int = 0, timeou
 async def test_stdio_server_end_to_end(tmp_path) -> None:
     config = tmp_path / "config.json"
     config.write_text(
-        json.dumps({"speak": False, "notify": False, "conversation_limit": 5}),
+        json.dumps({"speak": False, "notify": False, "conversation_limit": 5, "wake_enabled": False}),
         encoding="utf-8",
     )
     env = os.environ.copy()
@@ -115,7 +115,9 @@ async def test_stdio_server_end_to_end(tmp_path) -> None:
         ]
         assert not any(p["phase"] == "speaking" for p in client.states)
 
-        patched = await peer.call("set_settings", {"patch": {"confirm_mode": "all", "pill_animation": "border"}})
+        patched = await peer.call(
+            "set_settings", {"patch": {"confirm_mode": "all", "pill_animation": "border"}}
+        )
         assert patched["settings"]["confirm_mode"] == "all"
         assert patched["settings"]["pill_animation"] == "border"
         saved = json.loads(config.read_text(encoding="utf-8"))

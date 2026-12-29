@@ -21,6 +21,7 @@ from orthogonal.stt.hex import HexStt
 from orthogonal.tools.registry import ToolRegistry
 from orthogonal.tools.windows import register_windows_tools
 from orthogonal.tts.registry import build_tts
+from orthogonal.wakeword.detector import OrthogonalWakeWordDetector
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +47,8 @@ class OrthogonalServer:
         self._notifier = notifier
         self._pill = pill
         self._settings_server: SettingsWebService | None = None
+        self._wake_detector: OrthogonalWakeWordDetector | None = None
+        self._wake_running = False
         self._state_notifications = StateNotifications(notifier) if notifier is not None else None
         self.tools = tools if tools is not None else ToolRegistry()
         if not self.tools.list():
@@ -64,6 +67,7 @@ class OrthogonalServer:
         self._register_methods()
 
     async def _emit_state(self, snapshot: dict[str, Any]) -> None:
+        await self._sync_wake(str(snapshot.get("phase") or "idle"))
         if self.settings.notify and self._state_notifications is not None:
             self._state_notifications.update(snapshot)
         if self._pill is not None:
@@ -107,6 +111,8 @@ class OrthogonalServer:
                 self._pill.set_hotkey(new_settings.hotkey)
             except Exception as err:  # noqa: BLE001 - pill must not break settings updates
                 log.warning("Pill settings update failed: %s", err)
+        if self._loop is not None and self._loop.is_running():
+            self._loop.create_task(self._refresh_wake())
         return new_settings
 
     async def _set_settings(self, params: JSON) -> JSON:
@@ -193,6 +199,47 @@ class OrthogonalServer:
         except OSError as err:
             log.warning("Settings server not started on 17633: %s", err)
         await self.peer.notify("ready", ready_params())
+        await self._refresh_wake()
+
+    async def _refresh_wake(self) -> None:
+        if not self.settings.wake_enabled:
+            if self._wake_running and self._wake_detector is not None:
+                await self._wake_detector.stop()
+            self._wake_running = False
+            self._wake_detector = None
+            return
+        if self._wake_detector is None:
+            try:
+                self._wake_detector = OrthogonalWakeWordDetector()
+            except Exception as err:  # noqa: BLE001 - wake word is optional
+                log.warning("Wake word model unavailable: %s", err)
+                return
+        await self._sync_wake(str(self.orchestrator.snapshot().get("phase") or "idle"))
+
+    async def _sync_wake(self, phase: str) -> None:
+        detector = self._wake_detector
+        if detector is None:
+            return
+        if phase == "idle":
+            if not self._wake_running:
+                self._wake_running = True
+                try:
+                    await detector.start(self._on_wake)
+                except Exception as err:  # noqa: BLE001 - microphone may be unavailable
+                    log.warning("Wake word listener failed: %s", err)
+                    self._wake_running = False
+        elif self._wake_running:
+            self._wake_running = False
+            try:
+                await detector.stop()
+            except Exception as err:  # noqa: BLE001 - wake word stop must not break pipeline
+                log.debug("Wake word stop failed: %s", err)
+
+    async def _on_wake(self) -> None:
+        if str(self.orchestrator.snapshot().get("phase") or "idle") != "idle":
+            return
+        log.info("Wake word detected")
+        await self.orchestrator.start_listening()
 
     def _start_hotkey(self) -> None:
         listener = self._hotkey_listener
@@ -219,6 +266,10 @@ class OrthogonalServer:
         asyncio.run_coroutine_threadsafe(toggle(), loop)
 
     async def shutdown(self) -> None:
+        if self._wake_running and self._wake_detector is not None:
+            await self._wake_detector.stop()
+            self._wake_running = False
+        self._wake_detector = None
         listener = self._hotkey_listener
         self._hotkey_listener = None
         if listener is not None:

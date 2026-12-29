@@ -48,8 +48,9 @@
 - Дальше: действия с инструментами/MCP всё равно требуют контекста OpenCode; при желании — маршрутизация разных типов запросов по провайдерам.
 
 ### Фаза 6 — Wake word «Орто»
-- Сбор датасета и обучение модели на GPU владельца.
-- Интеграция детектора в `orthogonal/wakeword/`, VAD, запись утterance → `hex transcribe`.
+- Базовая CNN-модель обучена на синтетике SAPI (`training/wakeword/generate_data.py`, `train_model.py`), экспортирована в `orthogonal/wakeword/ortho_wakeword.onnx` (val recall 91.8%, precision 99.4%, FPR 0.44%, порог 0.97).
+- `OrthogonalWakeWordDetector` слушает микрофон в idle, при срабатывании вызывает `orchestrator.start_listening()`; флаг `Settings.wake_enabled` (по умолчанию true) включает детектор в sidecar.
+- Следующее: живая проверка голосом владельца, запись реальных примеров «Орто» и дообучение/калибровка порога; VAD можно добавить при необходимости.
 
 ### Фаза 7 — TTS продакшн
 - Рассмотреть установленный локально VoiceStudio (OmniVoice, GPU, локальный API/MCP, `omnivoice\training`) как провайдер TTS; альтернативы — Silero и Piper. Поток-озвучка по предложениям и выбор голоса в настройках.

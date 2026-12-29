@@ -7,10 +7,11 @@ name = "orthogonal"
 version = "0.1.0"
 description = "Orthogonal — voice sidecar assistant for OpenCode Desktop"
 requires-python = ">=3.11"
-dependencies = ["pillow>=10", "numpy>=1.26", "sounddevice>=0.4"]
+dependencies = ["pillow>=10", "numpy>=1.26", "sounddevice>=0.4", "onnxruntime>=1.17"]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+train = ["torch>=2.0", "onnx>=1.15", "scikit-learn>=1.3"]
 
 [project.scripts]
 orthogonal = "orthogonal.__main__:main"
