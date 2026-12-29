@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 
 from orthogonal.config import Settings
+from orthogonal.fast_actions import parse_fast_action
 from orthogonal.orchestrator import Orchestrator
+from orthogonal.tools.registry import ToolRegistry, ToolSpec
 
 
 class FakeStt:
@@ -447,3 +449,44 @@ async def test_busy_rejects_second_ask() -> None:
     assert first["ok"] is True
     assert second["ok"] is False
     await _wait_idle(orch)
+
+
+@pytest.mark.asyncio
+async def test_fast_action_uses_tool_result_for_time() -> None:
+    registry = ToolRegistry()
+
+    async def time_handler(_args):
+        return "Сейчас 15 часов 5 минут"
+
+    registry.register(ToolSpec("time_date", "time", "safe", time_handler))
+    tts = FakeTts()
+    orch = Orchestrator(Settings(speak=True), FakeStt(), tts, FakeBridge(), tools=registry)
+    started = await orch.ask("который час")
+    assert started["route"] == "fast"
+    await _wait_idle(orch)
+    assert tts.spoken == ["Сейчас 15 часов 5 минут"]
+
+
+@pytest.mark.asyncio
+async def test_timer_reminder_is_announced_and_cancelled_on_shutdown() -> None:
+    tts = FakeTts()
+    orch = Orchestrator(Settings(speak=True), FakeStt(), tts, FakeBridge())
+    started = await orch.ask("поставь таймер на 5 минут")
+    assert started["route"] == "fast"
+    await _wait_idle(orch)
+    assert any("таймер на 5 минут" in text for text in tts.spoken)
+    orch._reminders.schedule(200, "Долгий таймер")
+    orch._reminders.schedule(0.02, "Проверь плиту")
+    await _wait_until(lambda: any("Проверь плиту" in text for text in tts.spoken))
+    await _wait_idle(orch)
+    assert any(text == "Напоминание: Проверь плиту" for text in tts.spoken)
+    assert orch.snapshot()["reply_text"] == "Напоминание: Проверь плиту"
+    await _wait_until(lambda: len(orch._reminders) == 2)
+    await orch.shutdown()
+    assert len(orch._reminders) == 0
+
+
+def test_timer_parser_action() -> None:
+    action = parse_fast_action("напомни через 5 минут выключить плиту")
+    assert action is not None and action.tool == "reminder"
+    assert action.args["seconds"] == 300 and action.args["message"] == "выключить плиту"

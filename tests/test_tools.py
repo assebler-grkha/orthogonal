@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 
 from orthogonal.errors import ToolDenied, ToolError
+from orthogonal.tools.desktop import register_desktop_tools
 from orthogonal.tools.registry import ToolRegistry, ToolSpec
 from orthogonal.tools.windows import register_windows_tools
 
@@ -88,3 +91,38 @@ async def test_windows_tools_with_fakes() -> None:
         await registry.call("open_app", {"name": "неизвестное"}, confirm_mode="never")
     assert opened == ["https://example.com", "calc.exe"]
     assert keys == ["play_pause", "volume_up", "volume_up", "volume_up"]
+
+
+@pytest.mark.asyncio
+async def test_desktop_tools_with_fakes() -> None:
+    calls: list[str] = []
+    registry = ToolRegistry()
+    register_desktop_tools(
+        registry,
+        window_fn=lambda action: f"window:{action}",
+        close_fn=lambda: "closed",
+        screenshot_fn=lambda: "shot",
+        lock_fn=lambda: calls.append("lock"),
+        clipboard_get_fn=lambda: "  текст ",
+        clipboard_clear_fn=lambda: calls.append("clear"),
+        now_fn=lambda: datetime(2026, 12, 30, 15, 5),
+    )
+    assert (
+        await registry.call("window_control", {"action": "minimize"}, confirm_mode="never")
+        == "window:minimize"
+    )
+    assert await registry.call("window_close", {}, confirm_mode="never") == "closed"
+    assert await registry.call("screenshot", {}, confirm_mode="never") == "shot"
+    assert await registry.call("lock_screen", {}, confirm_mode="never") == "Экран заблокирован"
+    assert await registry.call("clipboard_get", {}, confirm_mode="never") == "текст"
+    assert await registry.call("clipboard_clear", {}, confirm_mode="never") == "Очистил буфер обмена"
+    assert (
+        await registry.call("time_date", {"kind": "time"}, confirm_mode="never") == "Сейчас 15 часов 5 минут"
+    )
+    assert (
+        await registry.call("time_date", {"kind": "date"}, confirm_mode="never")
+        == "Сегодня среда, 30 декабря 2026 года"
+    )
+    with pytest.raises(ToolError):
+        await registry.call("window_control", {"action": "invalid"}, confirm_mode="never")
+    assert calls == ["lock", "clear"]

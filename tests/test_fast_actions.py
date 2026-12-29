@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from urllib.parse import quote_plus
+
 import pytest
 
 from orthogonal.fast_actions import parse_fast_action
@@ -67,3 +69,31 @@ def test_type_text_preserves_case_and_questions_are_not_actions() -> None:
     assert typed.args == {"text": "Привет, Мир!"}
     assert parse_fast_action("какая столица Франции?") is None
     assert parse_fast_action("как сделать громче?") is None
+
+
+def test_reminders_search_and_system_commands() -> None:
+    timer = parse_fast_action("поставь таймер на 5 минут")
+    assert timer is not None and timer.tool == "reminder"
+    assert timer.args == {"seconds": 300, "message": "Таймер сработал", "label": "Таймер на 5 минут"}
+    reminder = parse_fast_action("напомни через 10 минут позвонить маме")
+    assert reminder is not None and reminder.args["seconds"] == 600
+    assert reminder.args["message"] == "позвонить маме"
+    absolute = parse_fast_action("напомни завтра в 9:30 встреча")
+    assert absolute is not None and absolute.tool == "reminder"
+    assert absolute.args["message"] == "встреча" and "завтра в 09:30" in absolute.reply
+    search = parse_fast_action("загугли погоду в москве")
+    assert search is not None and search.tool == "open_url"
+    assert search.args["url"] == f"https://ya.ru/search/?text={quote_plus('погоду в москве')}"
+    second_search = parse_fast_action("найди в интернете рецепт борща")
+    assert second_search is not None
+    assert second_search.args["url"] == f"https://ya.ru/search/?text={quote_plus('рецепт борща')}"
+    assert parse_fast_action("который час").args == {"kind": "time"}  # type: ignore[union-attr]
+    assert parse_fast_action("какая сегодня дата").args == {"kind": "date"}  # type: ignore[union-attr]
+    assert parse_fast_action("сверни окно").args == {"action": "minimize"}  # type: ignore[union-attr]
+    assert parse_fast_action("закрой окно").tool == "window_close"  # type: ignore[union-attr]
+    assert parse_fast_action("заблокируй экран").tool == "lock_screen"  # type: ignore[union-attr]
+    assert parse_fast_action("сделай скриншот").tool == "screenshot"  # type: ignore[union-attr]
+    assert parse_fast_action("прочитай буфер обмена").tool == "clipboard_get"  # type: ignore[union-attr]
+    assert parse_fast_action("очисти буфер обмена").tool == "clipboard_clear"  # type: ignore[union-attr]
+    browser = parse_fast_action("открой браузер")
+    assert browser is not None and browser.args["url"] == "https://ya.ru"

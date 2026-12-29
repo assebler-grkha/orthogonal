@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from orthogonal.errors import ToolError
+from orthogonal.tools.desktop import register_desktop_tools
 from orthogonal.tools.registry import ToolRegistry, ToolSpec
 
 _MEDIA_KEYS = {
@@ -42,6 +43,16 @@ _APP_ALIASES = {
     "cmd": "cmd.exe",
     "командная строка": "cmd.exe",
     "powershell": "powershell.exe",
+    "word": "winword.exe",
+    "ворд": "winword.exe",
+    "excel": "excel.exe",
+    "эксель": "excel.exe",
+    "steam": "steam.exe",
+    "стим": "steam.exe",
+    "discord": "Discord.exe",
+    "дискорд": "Discord.exe",
+    "telegram": "Telegram.exe",
+    "телеграм": "Telegram.exe",
 }
 _START_MENU_DIRS = (
     Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
@@ -177,3 +188,4 @@ def register_windows_tools(
     registry.register(ToolSpec("open_app", "Открыть приложение или окно", "safe", open_app))
     registry.register(ToolSpec("media_key", "Управление медиа/громкостью", "safe", media))
     registry.register(ToolSpec("type_text", "Вставить текст в активное окно", "dangerous", type_text))
+    register_desktop_tools(registry)
