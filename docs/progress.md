@@ -50,7 +50,7 @@
    ```
 4. Продолжить фазу 5 — плагин OpenCode (база уже в `.opencode/plugins/orthogonal/index.ts`):
    - проверить живой `ui.confirm` в OpenCode Desktop;
-   - макет пилюли готов: `docs/design/orthogonal-pill-concept.svg` (4 состояния: ожидание, слушает, думает/действует, отвечает + поведение и токены; стиль OpenCode: без градиентов, flat-поверхности, полное скругление пилюль); добавить пилюлю и `state.changed` в UI вместо Windows-тостов из `orthogonal/notifier.py`;
+   - макет пилюли готов: `docs/design/orthogonal-pill-concept.svg` (4 состояния: ожидание, слушает, думает/действует, отвечает + поведение и токены; стиль OpenCode: без градиентов, flat-поверхности, полное скругление пилюль); варианты анимаций для выбора владельца: `docs/design/orthogonal-pill-motion-concepts.svg` (5 направлений, выбор ещё не сделан); добавить пилюлю и `state.changed` в UI вместо Windows-тостов из `orthogonal/notifier.py`;
    - настройки через `get_settings` / `set_settings`.
 5. **Сторонние провайдеры** (запрос владельца, кандидат на следующую задачу): настройка URL сервера, API-ключа и модели для OmniRoute и других провайдеров; возможно несколько провайдеров и маршрутизация всех запросов ассистента. Продумать, идти ли через провайдеры OpenCode или прямые OpenAI-совместимые вызовы sidecar/плагина.
 6. Для wake word: обучить модель «Орто» на GPU, реализовать `WakeWordDetector` и подачу записанного WAV в `HexStt.transcribe_file`.
