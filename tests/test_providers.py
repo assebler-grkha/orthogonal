@@ -5,7 +5,14 @@ import urllib.request
 
 import pytest
 
-from orthogonal.providers import build_messages, chat_completion, chat_url, find_provider
+from orthogonal.providers import (
+    build_messages,
+    build_progress_messages,
+    chat_completion,
+    chat_url,
+    clean_progress_phrase,
+    find_provider,
+)
 
 
 def test_chat_url_and_find_provider() -> None:
@@ -28,6 +35,17 @@ def test_build_messages_keeps_system_history_and_question() -> None:
     assert messages[0]["role"] == "system"
     assert [item["role"] for item in messages[1:]] == ["user", "assistant", "user"]
     assert messages[-1]["content"] == "вопрос"
+
+
+def test_progress_prompt_and_cleanup() -> None:
+    messages = build_progress_messages("посмотри погоду")
+    assert "посмотри погоду" in messages[-1]["content"]
+    assert messages[0]["role"] == "system"
+    assert clean_progress_phrase(" «Сейчас посмотрю погоду, подожди.» ") == "Сейчас посмотрю погоду, подожди."
+    assert (
+        clean_progress_phrase("Конечно! Сейчас открою задачу в OpenCode.")
+        == "Сейчас открою задачу в OpenCode."
+    )
 
 
 @pytest.mark.asyncio

@@ -16,6 +16,7 @@ from orthogonal.bridge import Bridge
 from orthogonal.config import Settings
 from orthogonal.errors import SttError, ToolError
 from orthogonal.memory import ConversationMemory
+from orthogonal.progress import ProgressContext, await_with_progress
 from orthogonal.providers import build_messages, chat_completion, find_provider
 from orthogonal.router import decide_route
 from orthogonal.speech_capture import SpeechCapture
@@ -106,19 +107,23 @@ class Orchestrator:
         try:
             history = self.memory.snapshot()
             if route == "fast":
-                provider = (
-                    find_provider(self.settings.providers, self.settings.active_provider)
-                    if self.settings.active_provider != "opencode"
-                    else None
-                )
-                if provider is not None:
-                    reply = await chat_completion(provider, build_messages(text, history))
-                else:
-                    reply = await self.bridge.fast_answer(text, history)
+                work = asyncio.create_task(self._fast_reply(text, history))
+                restore_phase = Phase.THINKING
             else:
                 self.state.set_phase(Phase.ACTING)
                 await self._emit()
-                reply = await self.bridge.run_action(text, history)
+                work = asyncio.create_task(self.bridge.run_action(text, history))
+                restore_phase = Phase.ACTING
+            try:
+                ctx = ProgressContext(
+                    self.settings, self.bridge, self.state, self.tts, self._emit, restore_phase
+                )
+                reply = await await_with_progress(work, text, turn, ctx)
+            finally:
+                if not work.done():
+                    work.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await work
             reply_text = str(reply or "").strip()
             if not reply_text:
                 raise RuntimeError("Модель вернула пустой ответ")
@@ -153,6 +158,16 @@ class Orchestrator:
                 self._task = None
         if resume and self.state.turn_id == turn:
             await self.start_listening()
+
+    async def _fast_reply(self, text: str, history: list[dict[str, str]]) -> str:
+        provider = (
+            find_provider(self.settings.providers, self.settings.active_provider)
+            if self.settings.active_provider != "opencode"
+            else None
+        )
+        if provider is not None:
+            return await chat_completion(provider, build_messages(text, history))
+        return await self.bridge.fast_answer(text, history)
 
     async def _speak_streaming(self, reply_text: str, turn: int) -> None:
         spoken: list[str] = []

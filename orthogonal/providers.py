@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import urllib.error
 import urllib.request
 from typing import Any
@@ -32,6 +33,40 @@ def build_messages(text: str, history: list[dict[str, str]]) -> list[dict[str, s
             messages.append({"role": role, "content": content})
     messages.append({"role": "user", "content": text})
     return messages
+
+
+def progress_prompt(text: str) -> str:
+    return (
+        f"Служебная задача: пользователь просит: «{text}». "
+        "Ты ещё не выполняешь просьбу, а одной короткой фразой (до 8 слов) по-русски сообщаешь, "
+        "что начинаешь её выполнять. Например: «Сейчас посмотрю прогноз погоды, подожди» "
+        "или «Сейчас открою задачу в OpenCode». Ответь только этой фразой, без кавычек и пояснений."
+    )
+
+
+def build_progress_messages(text: str) -> list[dict[str, str]]:
+    return [
+        {
+            "role": "system",
+            "content": "Ты — голосовой ассистент «Орто». Ответь только короткой промежуточной фразой на русском.",
+        },
+        {"role": "user", "content": progress_prompt(text)},
+    ]
+
+
+def clean_progress_phrase(raw: str) -> str:
+    text = " ".join(str(raw or "").split()).strip(" \"'«»`*")
+    if not text:
+        return ""
+    parts = [part.strip() for part in re.split(r"(?<=[.!?])\s+", text) if part.strip()]
+    if parts and len(parts[0].split()) <= 2 and len(parts) > 1:
+        text = parts[1]
+    elif parts:
+        text = parts[0]
+    text = text.strip(" \"'«»`*")
+    if len(text) > 120:
+        text = text[:120].rsplit(" ", 1)[0].rstrip(",;:-")
+    return text
 
 
 def chat_url(base_url: str) -> str:
@@ -95,4 +130,13 @@ async def chat_completion(
     return await asyncio.to_thread(_chat_sync, provider, messages, timeout)
 
 
-__all__ = ["SYSTEM_PROMPT", "build_messages", "chat_completion", "chat_url", "find_provider"]
+__all__ = [
+    "SYSTEM_PROMPT",
+    "build_messages",
+    "build_progress_messages",
+    "chat_completion",
+    "chat_url",
+    "clean_progress_phrase",
+    "find_provider",
+    "progress_prompt",
+]

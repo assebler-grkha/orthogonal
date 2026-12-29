@@ -201,6 +201,35 @@ async def test_tool_confirmation_sets_permission_state() -> None:
 
 
 @pytest.mark.asyncio
+async def test_action_speaks_generated_progress_phrase_before_reply() -> None:
+    class ProgressBridge(FakeBridge):
+        def __init__(self) -> None:
+            super().__init__()
+            self.release = asyncio.Event()
+
+        async def run_action(self, text: str, history: list[dict[str, str]]) -> str:
+            self.actions.append((text, history))
+            await self.release.wait()
+            return "Готово."
+
+        async def fast_answer(self, text: str, history: list[dict[str, str]]) -> str:
+            self.fast.append((text, history))
+            return "«Сейчас посмотрю прогноз погоды, подожди.»"
+
+    bridge = ProgressBridge()
+    tts = FakeTts()
+    orch = Orchestrator(Settings(speak=True), FakeStt(), tts, bridge)
+    started = await orch.ask("посмотри прогноз погоды", "action")
+    assert started["ok"] is True
+    await _wait_until(lambda: tts.spoken == ["Сейчас посмотрю прогноз погоды, подожди."])
+    assert orch.snapshot()["phase"] == "acting"
+    bridge.release.set()
+    await _wait_idle(orch)
+    assert tts.spoken == ["Сейчас посмотрю прогноз погоды, подожди.", "Готово."]
+    assert bridge.actions[0][0] == "посмотри прогноз погоды"
+
+
+@pytest.mark.asyncio
 async def test_reply_is_spoken_sentence_by_sentence() -> None:
     class LongBridge(FakeBridge):
         async def fast_answer(self, text: str, history: list[dict[str, str]]) -> str:
