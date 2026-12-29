@@ -81,7 +81,7 @@ class Orchestrator:
     def _busy(self) -> bool:
         return self._task is not None and not self._task.done()
 
-    async def ask(self, text: str, mode: str = "auto") -> dict[str, Any]:
+    async def ask(self, text: str, mode: str = "auto", resume_listening: bool = False) -> dict[str, Any]:
         message = str(text or "").strip()
         if not message:
             return {"ok": False, "error": "Пустой запрос"}
@@ -98,10 +98,11 @@ class Orchestrator:
         self.state.route = route
         self.state.set_phase(Phase.THINKING)
         await self._emit()
-        self._task = asyncio.create_task(self._run_turn(turn, route, message))
+        self._task = asyncio.create_task(self._run_turn(turn, route, message, resume_listening))
         return {"ok": True, "route": route, "turn": turn}
 
-    async def _run_turn(self, turn: int, route: str, text: str) -> None:
+    async def _run_turn(self, turn: int, route: str, text: str, resume_listening: bool = False) -> None:
+        resume = False
         try:
             history = self.memory.snapshot()
             if route == "fast":
@@ -135,8 +136,10 @@ class Orchestrator:
                 except Exception as err:  # noqa: BLE001 - TTS failure must not break the turn
                     log.warning("TTS failed: %s", err)
                 self.state.partial = reply_text
+            resume = resume_listening
             self.state.set_phase(Phase.IDLE)
-            await self._emit()
+            if not resume_listening:
+                await self._emit()
         except asyncio.CancelledError:
             self.state.set_phase(Phase.IDLE)
             await self._emit()
@@ -148,6 +151,8 @@ class Orchestrator:
         finally:
             if self._task is asyncio.current_task():
                 self._task = None
+        if resume and self.state.turn_id == turn:
+            await self.start_listening()
 
     async def _speak_streaming(self, reply_text: str, turn: int) -> None:
         spoken: list[str] = []
@@ -317,7 +322,7 @@ class Orchestrator:
             await self._emit()
             return {"ok": True, "text": "", "route": ""}
         self.state.user_text = text.strip()
-        result = await self.ask(text, "auto")
+        result = await self.ask(text, "auto", resume_listening=True)
         result["text"] = text.strip()
         return result
 

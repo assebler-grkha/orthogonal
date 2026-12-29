@@ -87,11 +87,15 @@ class FakeBridge:
 
 
 async def _wait_idle(orch: Orchestrator, timeout: float = 2.0) -> None:
+    await _wait_until(lambda: orch.snapshot()["phase"] == "idle", timeout)
+
+
+async def _wait_until(predicate, timeout: float = 2.0) -> None:
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
-    while orch.snapshot()["phase"] != "idle":
+    while not predicate():
         if loop.time() > deadline:
-            raise AssertionError(f"not idle: {orch.snapshot()}")
+            raise AssertionError("condition not reached in time")
         await asyncio.sleep(0.01)
 
 
@@ -106,13 +110,14 @@ async def test_listening_flow_sends_transcript_to_fast_path() -> None:
     assert orch.snapshot()["phase"] == "listening"
     result = await orch.stop_listening()
     assert result["ok"] is True and result["text"] == "как дела?"
-    await _wait_idle(orch)
+    await _wait_until(lambda: orch.snapshot()["phase"] == "listening")
     assert bridge.fast[0][0] == "как дела?"
     assert tts.spoken == ["ответ"]
     assert orch.memory.snapshot() == [
         {"role": "user", "text": "как дела?"},
         {"role": "assistant", "text": "ответ"},
     ]
+    await orch.cancel()
 
 
 @pytest.mark.asyncio
@@ -160,9 +165,10 @@ async def test_toggle_listening_starts_and_stops() -> None:
     assert orch.snapshot()["phase"] == "listening"
     stopped = await orch.toggle_listening()
     assert stopped["ok"] is True and stopped["text"] == "как дела?"
-    await _wait_idle(orch)
+    await _wait_until(lambda: orch.snapshot()["phase"] == "listening")
     assert bridge.fast[0][0] == "как дела?"
     assert tts.spoken == ["ответ"]
+    await orch.cancel()
 
 
 @pytest.mark.asyncio
@@ -255,7 +261,13 @@ async def test_auto_listen_starts_transcription_during_pause_and_sends_request()
             return self.text
 
     stt = SlowStt("привет")
-    capture = FakeCapture()
+    captures: list[FakeCapture] = []
+
+    def make_capture() -> FakeCapture:
+        capture = FakeCapture()
+        captures.append(capture)
+        return capture
+
     bridge = FakeBridge()
     orch = Orchestrator(
         Settings(speak=False),
@@ -263,21 +275,50 @@ async def test_auto_listen_starts_transcription_during_pause_and_sends_request()
         FakeTts(),
         bridge,
         auto_listen=True,
-        capture_factory=lambda: capture,
+        capture_factory=make_capture,
         pause_seconds=0.25,
         snapshot_delay=0.05,
     )
     assert await orch.start_listening() == {"ok": True}
-    capture.speech_seen = True
-    capture.last_loud = time.monotonic()
+    captures[0].speech_seen = True
+    captures[0].last_loud = time.monotonic()
     await asyncio.wait_for(started.wait(), timeout=1.0)
     assert len(stt.transcribed) == 1
-    assert orch.snapshot()["phase"] == "listening"
-    await _wait_idle(orch)
+    await _wait_until(lambda: len(captures) == 2 and orch.snapshot()["phase"] == "listening")
     assert stt.started == 0
     assert len(stt.transcribed) == 1
-    assert capture.stopped == 1
+    assert captures[0].stopped == 1
     assert bridge.fast[0][0] == "привет"
+    await orch.cancel()
+
+
+@pytest.mark.asyncio
+async def test_voice_turn_resumes_listening_after_answer() -> None:
+    captures: list[FakeCapture] = []
+
+    def make_capture() -> FakeCapture:
+        capture = FakeCapture()
+        captures.append(capture)
+        return capture
+
+    stt = FakeStt("привет")
+    bridge = FakeBridge()
+    orch = Orchestrator(
+        Settings(speak=False),
+        stt,
+        FakeTts(),
+        bridge,
+        auto_listen=True,
+        capture_factory=make_capture,
+        pause_seconds=0.1,
+        snapshot_delay=0.05,
+    )
+    await orch.start_listening()
+    captures[0].speech_seen = True
+    captures[0].last_loud = time.monotonic()
+    await _wait_until(lambda: len(captures) == 2 and orch.snapshot()["phase"] == "listening")
+    assert bridge.fast[0][0] == "привет"
+    await orch.cancel()
 
 
 @pytest.mark.asyncio
