@@ -24,7 +24,7 @@
 
 ## Что НЕ сделано / не проверено
 
-1. **Плагин OpenCode** (фаза 5): есть `/orto`, `/orto-voice`, глобальный хоткей, `opencode.action` (служебная сессия OpenCode с выбранной моделью, prompt → wait → context → последний assistant-текст) и `ui.confirm` (через `ctx.permission.assert`). Живой голосовой `opencode.action` подтверждён владельцем («Калькулятор открыт»); живая проверка `ui.confirm` в OpenCode Desktop ещё предстоит. Нет пилюли и страницы настроек; вывод статусов/ответов пока через Windows-тосты и TTS.
+1. **Плагин OpenCode** (фаза 5): есть `/orto`, `/orto-voice`, глобальный хоткей, `opencode.action` (служебная сессия OpenCode с выбранной моделью, prompt → wait → context → последний assistant-текст) и `ui.confirm` (через `ctx.permission.assert`). Живой голосовой `opencode.action` подтверждён владельцем («Калькулятор открыт»); живая проверка `ui.confirm` в OpenCode Desktop ещё предстоит. Макет пилюли готов (`docs/design/orthogonal-pill-concept.svg`, исходник FigCraft — `~/Desktop/Figcraft projects/Orthogonal/Orthogonal - Pill UI.figcraft`), но в UI ещё не перенесён; страницы настроек нет; вывод статусов/ответов пока через Windows-тосты и TTS.
 2. **Wake word «Орто»** (фаза 6): модель обучается отдельно на GPU владельца; детектор и VAD не подключены.
 3. **Живые TTS** (фаза 7): SAPI проверен на слух владельцем (русский голос выбирается автоматически), но звучит роботизированно — позже заменить на более живой голос (Piper/Silero или другой локальный провайдер). Silero недоступен — `models.silero.ai` обрывает TLS-рукопожатие (curl и Python), `torch.hub` упирается в лимит GitHub API; репозиторий моделей требует `omegaconf` (установлен в окружение при проверке). Piper не установлен.
 4. **Живая Hex-диктовка**: `dictation start/cancel --json` и `dictation stop --print --json` без речи (exit 4) проверены живьём; успешный текст из `dictation stop` на живой речи не снят (нужен микрофон/диктовка).
@@ -50,7 +50,7 @@
    ```
 4. Продолжить фазу 5 — плагин OpenCode (база уже в `.opencode/plugins/orthogonal/index.ts`):
    - проверить живой `ui.confirm` в OpenCode Desktop;
-   - добавить пилюлю и `state.changed` в UI (сейчас статусы и ответы показывают Windows-тосты из `orthogonal/notifier.py` и TTS);
+   - макет пилюли готов: `docs/design/orthogonal-pill-concept.svg` (4 состояния: ожидание, слушает, думает/действует, отвечает + поведение и токены); добавить пилюлю и `state.changed` в UI вместо Windows-тостов из `orthogonal/notifier.py`;
    - настройки через `get_settings` / `set_settings`.
 5. **Сторонние провайдеры** (запрос владельца, кандидат на следующую задачу): настройка URL сервера, API-ключа и модели для OmniRoute и других провайдеров; возможно несколько провайдеров и маршрутизация всех запросов ассистента. Продумать, идти ли через провайдеры OpenCode или прямые OpenAI-совместимые вызовы sidecar/плагина.
 6. Для wake word: обучить модель «Орто» на GPU, реализовать `WakeWordDetector` и подачу записанного WAV в `HexStt.transcribe_file`.
