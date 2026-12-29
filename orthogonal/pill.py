@@ -11,7 +11,7 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
-from orthogonal.audio_level import MicLevelMonitor
+from orthogonal.audio_level import MicLevelMonitor, output_level
 from orthogonal.pill_theme import MARGIN
 from orthogonal.pill_win32 import (
     AC_SRC_ALPHA,
@@ -178,7 +178,8 @@ class PillWindow:
             time.sleep(0.008 if (animated or self._dragging) else 0.02)
 
     def _with_level(self, snapshot: dict[str, Any]) -> dict[str, Any]:
-        listening = str(snapshot.get("phase") or "idle") == "listening"
+        phase = str(snapshot.get("phase") or "idle")
+        listening = phase == "listening"
         if listening and not self._listening:
             self._listening = True
             monitor = MicLevelMonitor()
@@ -188,6 +189,8 @@ class PillWindow:
             if self._level_monitor is not None:
                 self._level_monitor.stop()
                 self._level_monitor = None
+        if phase == "speaking":
+            return {**snapshot, "level": output_level()}
         if self._level_monitor is None:
             return snapshot
         return {**snapshot, "level": self._level_monitor.level()}

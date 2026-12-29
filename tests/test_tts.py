@@ -7,7 +7,7 @@ from orthogonal.errors import TtsError
 from orthogonal.tts.base import NullTts
 from orthogonal.tts.piper import PiperTts
 from orthogonal.tts.registry import available_tts, build_tts, register_tts
-from orthogonal.tts.sapi import _PS_SCRIPT, SapiTts
+from orthogonal.tts.sapi import _PS_SCRIPT, _PS_WAV_SCRIPT, SapiTts
 from orthogonal.tts.silero import SileroTts
 from orthogonal.tts.text import clean_for_speech, split_for_speech
 
@@ -53,6 +53,8 @@ def test_registry_allows_custom_provider() -> None:
 def test_sapi_auto_picks_russian_voice() -> None:
     assert "VoiceInfo.Culture.Name -like 'ru*'" in _PS_SCRIPT
     assert "SelectVoice($ru.VoiceInfo.Name)" in _PS_SCRIPT
+    assert "SetOutputToWaveFile($env:ORTHOGONAL_TTS_WAV)" in _PS_WAV_SCRIPT
+    assert "SelectVoice($ru.VoiceInfo.Name)" in _PS_WAV_SCRIPT
 
 
 @pytest.mark.asyncio

@@ -5,9 +5,16 @@ from __future__ import annotations
 import logging
 import math
 import threading
+import time
+from pathlib import Path
 from typing import Any
 
 log = logging.getLogger(__name__)
+
+_output_lock = threading.Lock()
+_output_envelope: list[float] = []
+_output_hop = 0.05
+_output_start = 0.0
 
 
 def normalize_level(rms: float) -> float:
@@ -80,4 +87,70 @@ class MicLevelMonitor:
             self._level = 0.0
 
 
-__all__ = ["MicLevelMonitor", "normalize_level"]
+def wav_envelope(path: str | Path, hop_seconds: float = 0.05) -> tuple[list[float], float]:
+    """Read a 16-bit WAV and return smoothed loudness samples plus duration."""
+    import wave
+
+    import numpy as np
+
+    with wave.open(str(path), "rb") as wav:
+        channels = wav.getnchannels()
+        width = wav.getsampwidth()
+        rate = wav.getframerate()
+        frames = wav.getnframes()
+        raw = wav.readframes(frames)
+    if width != 2 or frames <= 0 or rate <= 0:
+        return [], frames / rate if rate else 0.0
+    data = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+    if channels > 1:
+        usable = len(data) - len(data) % channels
+        data = data[:usable].reshape(-1, channels).mean(axis=1)
+    hop = max(1, int(rate * hop_seconds))
+    levels: list[float] = []
+    previous = 0.0
+    for start in range(0, len(data), hop):
+        block = data[start : start + hop]
+        if not len(block):
+            break
+        rms = float(np.sqrt(np.mean(block * block)))
+        smoothed = max(normalize_level(rms), previous * 0.75)
+        previous = smoothed
+        levels.append(smoothed)
+    return levels, frames / rate
+
+
+def publish_output_envelope(levels: list[float], hop_seconds: float = 0.05) -> None:
+    """Start tracking the envelope of currently playing assistant speech."""
+    global _output_envelope, _output_hop, _output_start
+    with _output_lock:
+        _output_envelope = list(levels)
+        _output_hop = hop_seconds
+        _output_start = time.monotonic()
+
+
+def clear_output_envelope() -> None:
+    global _output_envelope
+    with _output_lock:
+        _output_envelope = []
+
+
+def output_level() -> float:
+    """Return the assistant speech level at the current playback time (0..1)."""
+    with _output_lock:
+        if not _output_envelope:
+            return 0.0
+        elapsed = time.monotonic() - _output_start
+        index = int(elapsed / _output_hop)
+        if index < 0 or index >= len(_output_envelope):
+            return 0.0
+        return _output_envelope[index]
+
+
+__all__ = [
+    "MicLevelMonitor",
+    "clear_output_envelope",
+    "normalize_level",
+    "output_level",
+    "publish_output_envelope",
+    "wav_envelope",
+]

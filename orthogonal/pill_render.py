@@ -10,8 +10,9 @@ from orthogonal.config import PILL_ANIMATIONS
 from orthogonal.pill_transition import TRANSITION_SECONDS, PillTransitionMixin
 from orthogonal.pill_views import PillViewsMixin
 from orthogonal.pill_theme import (
-    ANSWER_HOLD_SECONDS,
     ACTIVE_BORDER,
+    ACTIVE_SIZE,
+    ANSWER_HOLD_SECONDS,
     CHIP,
     CHIP_BORDER,
     DARK,
@@ -85,7 +86,7 @@ class PillRenderer(PillViewsMixin, PillTransitionMixin):
         phase = str(snapshot.get("phase") or "idle")
         view = self._resolve_view(snapshot, now)
         level = max(0.0, min(1.0, float(snapshot.get("level") or 0.0)))
-        width, height, radius = SMALL_SIZE
+        width, height, radius = SMALL_SIZE if view == "idle" else ACTIVE_SIZE
         self._buttons = {}
         active = self.is_animated(snapshot)
         outline = ACTIVE_BORDER if active or self._animation == "border" else SURFACE_BORDER

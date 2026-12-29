@@ -8,6 +8,8 @@ from typing import Any
 from PIL import ImageDraw
 
 from orthogonal.pill_animation import (
+    DOT_COLUMNS,
+    DOT_ROWS,
     border_segments,
     dot_wave,
     line_waves,
@@ -56,6 +58,9 @@ class PillViewsMixin:
         now: float,
         level: float,
     ) -> None:
+        if view == "idle":
+            self._draw_idle_compact(draw, now)
+            return
         elapsed = max(0.0, now - self._listen_started) if view == "listening" else now
         self._draw_visualizer(draw, elapsed, level)
         chip_x = self._draw_header(draw, view, phase, elapsed)
@@ -68,6 +73,35 @@ class PillViewsMixin:
             self._text(TEXT_X, TEXT_Y, self._fit(draw, body, "regular", 14, VIEW_W), "regular", 14, TEXT)
         else:
             self._text(TEXT_X, TEXT_Y + 1, "Готов слушать", "regular", 13, MUTED)
+
+    def _draw_idle_compact(self, draw: ImageDraw.ImageDraw, now: float) -> None:
+        self._brand(draw, 12, 11, 22)
+        self._text(42, 22, "Орто", "semibold", 13, TEXT, "lm")
+        pulse = 0.5 + 0.5 * math.sin(now * 2.2)
+        soft = 4.2 + 1.6 * pulse
+        dot_x, dot_y = 85.0, 22.0
+        draw.ellipse(
+            (
+                round((dot_x - soft) * SCALE),
+                round((dot_y - soft) * SCALE),
+                round((dot_x + soft) * SCALE),
+                round((dot_y + soft) * SCALE),
+            ),
+            fill=_blend(SURFACE, GREEN, 0.16 + 0.10 * pulse),
+        )
+        draw.ellipse(
+            (
+                round((dot_x - 2.2) * SCALE),
+                round((dot_y - 2.2) * SCALE),
+                round((dot_x + 2.2) * SCALE),
+                round((dot_y + 2.2) * SCALE),
+            ),
+            fill=(*GREEN, 255),
+        )
+        label = self._hotkey or "Хоткей выкл"
+        style = "mono" if self._hotkey else "regular"
+        width = max(86.0, self._text_width(draw, label, style, 9) + 16)
+        self._hotkey_chip(draw, 252 - 10 - width, 10, width, 24)
 
     def _draw_header(self, draw: ImageDraw.ImageDraw, view: str, phase: str, elapsed: float) -> float:
         statuses = {
@@ -212,7 +246,12 @@ class PillViewsMixin:
 
     def _draw_dots(self, draw: ImageDraw.ImageDraw, elapsed: float, level: float) -> None:
         size = (0.76 + 0.64 * level) * min(1.0, VIEW_H / 48.0)
-        for cx, cy, radius, peak in dot_wave(elapsed, VIEW_W, VIEW_H):
+        for index, (cx, cy, radius, peak) in enumerate(dot_wave(elapsed, VIEW_W, VIEW_H)):
+            column, row = index % DOT_COLUMNS, index // DOT_COLUMNS
+            dx = min(column, DOT_COLUMNS - 1 - column)
+            dy = min(row, DOT_ROWS - 1 - row)
+            if (dy == 0 and dx < 3) or (dy == 1 and dx < 2) or (dy == 2 and dx < 1):
+                continue
             px = (VIEW_X + cx) * SCALE
             py = (VIEW_Y + cy) * SCALE
             r = max(0.8, radius * size) * SCALE

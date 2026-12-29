@@ -19,7 +19,7 @@
 | `orthogonal/notifier.py` | Статусы и ответы в Windows-тостах | `WindowsToastNotifier` (PowerShell/WinRT, очередь в daemon-потоке), `StateNotifications` (фазы → «Слушаю…», «Думаю…», ответ, ошибка); фолбэк, когда пилюля отключена |
 | `orthogonal/pill.py`, `pill_win32.py` | Always-on-top пилюля Windows (ctypes layered window, перетаскивание, кнопки) | `PillWindow`, `build_pill`; `pill_win32`: структуры/константы Win32, `_load_api` |
 | `orthogonal/pill_render.py`, `pill_views.py`, `pill_theme.py`, `pill_transition.py` | Отрисовка пилюли (Pillow): idle/busy/answer, раскрытая запись, палитра/шрифты, плавные переходы и crossfade | `PillRenderer`, `PillViewsMixin`, `PillTransitionMixin` (`TRANSITION_SECONDS = 0.26`), `_shell`, `_fade_layer` |
-| `orthogonal/audio_level.py` | Громкость микрофона для реакции анимаций | `MicLevelMonitor` (sounddevice.InputStream в фазе listening, сглаживание), `normalize_level` |
+| `orthogonal/audio_level.py` | Громкость микрофона и озвучки для реакции анимаций | `MicLevelMonitor` (sounddevice.InputStream в фазе listening, сглаживание), `normalize_level`, `wav_envelope` (SAPI WAV → уровни), `publish_output_envelope`/`output_level`/`clear_output_envelope` (громкость speaking) |
 | `orthogonal/pill_animation.py` | Геометрия пяти анимаций | `line_waves`, `dot_wave` (55×5), `border_segments`, `sonar_rings`, `orb_particles`, `rounded_rect_points` |
 | `orthogonal/server.py` | RPC-методы плагина | `OrthogonalServer` (`get_state`, `ask`, `set_settings`, `tool.call`…); `_emit_state` шлёт `state.changed`, обновляет пилюлю и уведомления |
 | `orthogonal/stt/` | STT-провайдеры | `hex.py`: `HexStt`, `CommandResult`, `run_subprocess`; `base.py`: `SttProvider` |
