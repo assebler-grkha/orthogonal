@@ -20,6 +20,7 @@
 | `orthogonal/tts/` | TTS-провайдеры и реестр | `registry.py`: `register_tts`, `build_tts`; `sapi.py`: `SapiTts`; `piper.py`: `PiperTts`; `silero.py`: `SileroTts`; `text.py`: `clean_for_speech`, `split_for_speech` |
 | `orthogonal/tools/` | Инструменты и подтверждения | `registry.py`: `ToolRegistry`, `ToolSpec`; `windows.py`: `register_windows_tools` |
 | `orthogonal/wakeword/` | Интерфейс детектора «Орто» | `base.py`: `WakeWordDetector`, `NullWakeWordDetector` |
+| `.opencode/plugins/orthogonal/` | Минимальный плагин OpenCode | `index.ts`: запуск sidecar, `/orto <вопрос>`, `opencode.fast_answer` через `ctx.experimental.generate.text`, ответ в сессию |
 | `tests/` | Unit + интеграционный stdio | `test_server.py`, `test_rpc.py`, `test_bridge.py`, `test_hex.py`, `test_tools.py`, `test_tts.py`, `test_router.py`, `test_memory.py`, `test_config.py`, `test_orchestrator.py` |
 | `docs/` | Спека, архитектура, протокол, план, ADR | `specs/orthogonal-v1.md`, `architecture/overview.md`, `architecture/protocol.md`, `plans/0001-python-foundation.md` |
 
