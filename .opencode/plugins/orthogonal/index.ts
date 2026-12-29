@@ -12,6 +12,28 @@ type RpcMessage = {
   error?: { code?: number; message?: string }
 }
 type PendingRequest = { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
+const CONFIRM_SCRIPT =
+  "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class Native { [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern int MessageBoxW(IntPtr h, string t, string c, uint f); }'; " +
+  "$r=[Native]::MessageBoxW([IntPtr]::Zero, $env:ORTHOGONAL_CONFIRM_TEXT, $env:ORTHOGONAL_CONFIRM_TITLE, (0x00040000 -bor 0x00010000 -bor 0x00000004 -bor 0x00000030 -bor 0x00000100)); " +
+  "if ($r -eq 6) { exit 0 } else { exit 1 }"
+function askConfirmation(message: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const child = spawn(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", CONFIRM_SCRIPT],
+      {
+        env: { ...process.env, ORTHOGONAL_CONFIRM_TITLE: "Orthogonal", ORTHOGONAL_CONFIRM_TEXT: message },
+        windowsHide: true,
+        stdio: "ignore",
+      },
+    )
+    child.on("error", (error) => {
+      console.error(`[orthogonal] confirmation dialog failed: ${errorMessage(error)}`)
+      resolve(false)
+    })
+    child.on("exit", (code) => resolve(code === 0))
+  })
+}
 export default Plugin.define({
   id: "orthogonal",
   async setup(ctx) {
@@ -129,25 +151,23 @@ export default Plugin.define({
         return { text: await runAction(text, isRecord(params) ? params.history : []) }
       }
       if (method === "ui.confirm") {
-        if (!activeSessionID) {
-          console.warn("[orthogonal] ui.confirm without an active session")
-          return { approved: false }
-        }
         const tool = isRecord(params) && typeof params.tool === "string" ? params.tool : "tool"
         const risk = isRecord(params) && typeof params.risk === "string" ? params.risk : ""
         const summary = text || tool
-        try {
-          await ctx.permission.assert({
-            sessionID: activeSessionID,
-            action: "orthogonal",
-            resources: [`${tool}: ${summary}`],
-            metadata: { tool, args: isRecord(params) ? params.args : {}, risk },
-          })
-          return { approved: true }
-        } catch (error) {
-          console.warn(`[orthogonal] confirmation rejected: ${errorMessage(error)}`)
-          return { approved: false }
-        }
+        const argsText =
+          isRecord(params) && params.args !== undefined ? JSON.stringify(params.args).slice(0, 400) : ""
+        const message = [
+          summary,
+          "",
+          `Инструмент: ${tool}`,
+          argsText ? `Аргументы: ${argsText}` : "",
+          `Риск: ${risk || "не указан"}`,
+          "",
+          "Подтвердить действие?",
+        ]
+          .filter((line, index, lines) => line !== "" || (index > 0 && lines[index - 1] !== ""))
+          .join("\n")
+        return { approved: await askConfirmation(message) }
       }
       throw new Error(`Неизвестный метод ${method}`)
     }
