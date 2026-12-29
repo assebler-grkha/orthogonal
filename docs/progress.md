@@ -2,7 +2,7 @@
 
 - **Дата:** 2026-12-29
 - **Текущая фаза:** основа Python готова (фазы 1–4 плана) + доработки Python; плагин OpenCode (фаза 5): `/orto <вопрос>`, голосовой ввод `/orto-voice` + глобальный хоткей `Ctrl+Alt+Space`; консольные окна дочерних процессов скрыты.
-- **Проверка:** `python -m pytest` → 52 passed; `ruff check .` → чисто; `aislop_scan` → 100/100 (0 замечаний); живой smoke sidecar (`ready` → `ask` → `opencode.fast_answer` → `idle`, живой Hex no-speech → `idle`, `shutdown` → exit 0) пройден; плагин проверен `tsc --noEmit` и Node-смоуками с живым sidecar (два вопроса `/orto` без дублей, `/orto-voice` + реальное нажатие `Ctrl+Alt+F11` → `start_listening` → `stop_listening` → `idle`, `cleanup` завершает sidecar); SAPI-озвучка на слух подтверждена владельцем (Microsoft Irina); живой `/orto-voice` с реальной речью подтверждён владельцем (речь распознана, консольных окон не замечено).
+- **Проверка:** `python -m pytest` → 52 passed; `ruff check .` → чисто; `aislop_scan` → 100/100 (0 замечаний); живой smoke sidecar (`ready` → `ask` → `opencode.fast_answer` → `idle`, живой Hex no-speech → `idle`, `shutdown` → exit 0) пройден; плагин проверен `tsc --noEmit` и Node-смоуками с живым sidecar (два вопроса `/orto` без дублей, `/orto-voice` + реальное нажатие `Ctrl+Alt+F11` → `start_listening` → `stop_listening` → `idle`, `cleanup` завершает sidecar); Node-смоук с mock ctx подтвердил `opencode.action` (создание служебной сессии → prompt → wait → context → ответ) и `ui.confirm` (`permission.assert` approve/reject → `{approved}`); SAPI-озвучка на слух подтверждена владельцем (Microsoft Irina); живой `/orto-voice` с реальной речью подтверждён владельцем (речь распознана, консольных окон не замечено).
 - **Git:** ветка `main`, remote `origin` = `https://github.com/assebler-grkha/orthogonal.git`, первый коммит запушен (репозиторий на GitHub в формате SHA-256).
 
 ## Что уже работает
@@ -23,7 +23,7 @@
 
 ## Что НЕ сделано / не проверено
 
-1. **Плагин OpenCode** (фаза 5): есть `/orto`, `/orto-voice` и глобальный хоткей; нет пилюли, страницы настроек, `opencode.action` (заглушка) и `ui.confirm` (заглушка — всегда отказ). Живой `/orto-voice` с реальной речью подтверждён владельцем: запись стартует, хоткей завершает, Hex распознаёт речь, консольные окна не появляются.
+1. **Плагин OpenCode** (фаза 5): есть `/orto`, `/orto-voice`, глобальный хоткей, `opencode.action` (служебная сессия OpenCode с выбранной моделью, prompt → wait → context → последний assistant-текст) и `ui.confirm` (через `ctx.permission.assert`); в Node-смоуке с mock ctx action/confirm проходят, живая проверка в OpenCode Desktop предстоит. Нет пилюли и страницы настроек. Живой `/orto-voice` с реальной речью подтверждён владельцем: запись стартует, хоткей завершает, Hex распознаёт речь, консольные окна не появляются.
 2. **Wake word «Орто»** (фаза 6): модель обучается отдельно на GPU владельца; детектор и VAD не подключены.
 3. **Живые TTS** (фаза 7): SAPI проверен на слух владельцем (русский голос выбирается автоматически), но звучит роботизированно — позже заменить на более живой голос (Piper/Silero или другой локальный провайдер). Silero недоступен — `models.silero.ai` обрывает TLS-рукопожатие (curl и Python), `torch.hub` упирается в лимит GitHub API; репозиторий моделей требует `omegaconf` (установлен в окружение при проверке). Piper не установлен.
 4. **Живая Hex-диктовка**: `dictation start/cancel --json` и `dictation stop --print --json` без речи (exit 4) проверены живьём; успешный текст из `dictation stop` на живой речи не снят (нужен микрофон/диктовка).
@@ -47,18 +47,17 @@
    ruff check .
    ```
 4. Продолжить фазу 5 — плагин OpenCode (база уже в `.opencode/plugins/orthogonal/index.ts`):
-   - проверить `/orto <вопрос>` в OpenCode Desktop (команда, голосовой ответ SAPI, сообщение в сессии);
-   - добавить пилюлю и `state.changed` в UI, горячую клавишу/`start_listening`;
-   - заменить заглушки `opencode.action` (служебная сессия с MCP/плагинами) и `ui.confirm` (подтверждение через `{approved}` / `{pending:true}` + `confirm_response`);
+   - проверить живой `opencode.action` (например, `/orto открой калькулятор`) и `ui.confirm` в OpenCode Desktop;
+   - добавить пилюлю и `state.changed` в UI;
    - настройки через `get_settings` / `set_settings`.
 5. Для wake word: обучить модель «Орто» на GPU, реализовать `WakeWordDetector` и подачу записанного WAV в `HexStt.transcribe_file`.
-6. TTS: найти зеркало модели Silero (или установить Piper с русской моделью), проверить SAPI на слух.
+6. TTS: есть установленный локально VoiceStudio 0.5.7 (движок OmniVoice, `%APPDATA%\VoiceStudio\runtime\project`, локальный API и MCP, каталог `omnivoice\training`); рассмотреть как провайдер TTS на GPU или обучить/клонировать голос. Альтернативы: Silero/Piper.
 7. После стабилизации — порт на Rust без изменения `protocol.md`.
 
 ## Полезные команды и факты
 
 ```bash
-python -m pytest            # 47 тестов
+python -m pytest            # 52 теста
 ruff check .                # линтер
 python -m orthogonal serve  # sidecar (JSON-RPC stdio; логи в stderr)
 ```
@@ -67,4 +66,4 @@ python -m orthogonal serve  # sidecar (JSON-RPC stdio; логи в stderr)
 - Hex CLI: `C:\Users\Gregory\AppData\Roaming\hex\bin\hex.com` (hex 3.9.1); живой `transcribe --json` проверен на WAV, сгенерированном SAPI.
 - Тестовый конфиг задаётся переменной `ORTHOGONAL_CONFIG` (см. `tests/test_server.py`).
 - stdout sidecar зарезервирован под JSON-RPC; на Windows выход через `os._exit` из-за daemon-потока чтения stdin.
-- Технический долг помечен `AGENT:STUB`: `orthogonal/tts/silero.py`, `orthogonal/wakeword/base.py`, `.opencode/plugins/orthogonal/index.ts` (`opencode.action`, `ui.confirm`).
+- Технический долг помечен `AGENT:STUB`: `orthogonal/tts/silero.py`, `orthogonal/wakeword/base.py`.

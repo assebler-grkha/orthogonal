@@ -15,6 +15,8 @@
 - **SAPI-голос**: голос по умолчанию (Microsoft David) англоязычный и пропускает кириллицу; `SapiTts` при пустом `tts_voice` сам выбирает установленный голос с культурой `ru*` (например, Microsoft Irina).
 - **Голосовой ввод**: `/orto-voice` запускает `start_listening`; глобальный хоткей из `Settings.hotkey` (по умолчанию `Ctrl+Alt+Space`) через `orthogonal/hotkey.py` переключает запись/стоп (`Orchestrator.toggle_listening`). `F12` в `RegisterHotKey` лучше не использовать (зарезервирован отладчиком).
 - **Скрытие консоли**: плагин запускает sidecar через `pythonw` + `windowsHide: true`; дочерние процессы (`hex`, SAPI/PowerShell, `type_text`, Piper) запускаются с `CREATE_NO_WINDOW`, у `type_text` stdout/stderr уведены в `DEVNULL`, чтобы не ломать JSON-RPC stdout.
+- **Плагин OpenCode V2**: `opencode.action` создаёт служебную сессию (`ctx.session.create` с `location.directory` и выбранной моделью), шлёт prompt через `ctx.session.prompt`, ждёт `ctx.session.wait`, затем берёт последний текстовый assistant-ответ из `ctx.session.context`; `ui.confirm` использует `ctx.permission.assert` (нативный запрос подтверждения, отказ → `{approved:false}`).
+- **TTS на GPU**: у владельца установлен VoiceStudio 0.5.7 (`%LOCALAPPDATA%\Programs\VoiceStudio`, бэкенд OmniVoice в `%APPDATA%\VoiceStudio\runtime\project`, Python-окружение там же); в README заявлены локальный API и MCP для агентов, в проекте есть `omnivoice\training`. Кандидат на замену SAPI в фазе 7.
 
 ## Ссылки на решения (ADR)
 - [0001: Инициализация базовой архитектуры и агентных стандартов](decisions/0001-initial-architecture.md)

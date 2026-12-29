@@ -38,8 +38,8 @@
 ## Следующие фазы (после основы)
 
 ### Фаза 5 — Плагин OpenCode
-- `plugin/` или отдельный пакет: server.mjs + gui/init.ts + plugin.toml.
-- Запуск sidecar, `opencode.fast_answer`, `opencode.action`, `ui.confirm`, пилюля, настройки.
+- Сделано в `.opencode/plugins/orthogonal/index.ts`: запуск sidecar, `/orto`, `/orto-voice`, глобальный хоткей, `opencode.fast_answer`, `opencode.action` (служебная сессия), `ui.confirm` (`permission.assert`).
+- Осталось: пилюля, настройки через `get_settings` / `set_settings`, живая проверка action/confirm.
 - Подключение к `~/.config/opencode/opencode.json` (после явной просьбы).
 
 ### Фаза 6 — Wake word «Орто»
@@ -47,7 +47,7 @@
 - Интеграция детектора в `orthogonal/wakeword/`, VAD, запись утterance → `hex transcribe`.
 
 ### Фаза 7 — TTS продакшн
-- Установка/проверка Silero и Piper, поток-озвучка по предложениям, выбор голоса в настройках.
+- Рассмотреть установленный локально VoiceStudio (OmniVoice, GPU, локальный API/MCP, `omnivoice\training`) как провайдер TTS; альтернативы — Silero и Piper. Поток-озвучка по предложениям и выбор голоса в настройках.
 
 ### Фаза 8 — Порт на Rust
 - После стабилизации протокола и сценариев; контракт `protocol.md` не меняется.

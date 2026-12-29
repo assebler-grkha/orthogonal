@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { createInterface } from "node:readline"
 import { Plugin } from "@opencode/plugin"
-
+import { ACTION_TIMEOUT_MS, buildActionPrompt, buildPrompt, errorMessage, isRecord, latestAssistantReply, selectedModel } from "./helpers.ts"
 type RpcId = string | number
 type RpcMessage = {
   jsonrpc?: string
@@ -11,67 +11,8 @@ type RpcMessage = {
   result?: unknown
   error?: { code?: number; message?: string }
 }
-
-type AssistantState = {
-  phase?: string
-  turn_id?: number
-  reply_text?: string
-  partial?: string
-  error?: string
-}
-
-type PendingRequest = {
-  resolve: (value: unknown) => void
-  reject: (error: Error) => void
-  timer: ReturnType<typeof setTimeout>
-}
-
-type ModelRef = {
-  providerID: string
-  id: string
-  variant?: string
-}
-
-// OpenCode Go DeepSeek V4.1 Flash has no "none" variant; low is the minimum reasoning effort.
-const DEFAULT_MODEL: ModelRef = { providerID: "opencode-go", id: "deepseek-v4.1-flash", variant: "low" }
-
-function selectedModel(options: Record<string, unknown>): ModelRef {
-  const raw = typeof options.model === "string" ? options.model : process.env.ORTHOGONAL_MODEL
-  const value = raw?.trim()
-  if (!value) return DEFAULT_MODEL
-  const [ref, variant] = value.split("#", 2)
-  const slash = ref.indexOf("/")
-  if (slash <= 0) return DEFAULT_MODEL
-  return {
-    providerID: ref.slice(0, slash),
-    id: ref.slice(slash + 1),
-    ...(variant ? { variant } : {}),
-  }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-function buildPrompt(text: string, history: unknown): string {
-  const lines: string[] = []
-  if (Array.isArray(history)) {
-    for (const item of history) {
-      if (!isRecord(item) || typeof item.text !== "string") continue
-      lines.push(`${item.role === "assistant" ? "Орто" : "Пользователь"}: ${item.text}`)
-    }
-  }
-  return [
-    "Ты — голосовой ассистент «Орто» в OpenCode. Ответь кратко: 1–3 предложения, по-русски, без markdown и списков.",
-    ...(lines.length > 0 ? ["История диалога:", ...lines] : []),
-    `Вопрос: ${text}`,
-  ].join("\n")
-}
-
+type AssistantState = { phase?: string; turn_id?: number; reply_text?: string; partial?: string; error?: string }
+type PendingRequest = { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
 export default Plugin.define({
   id: "orthogonal",
   async setup(ctx) {
@@ -84,28 +25,26 @@ export default Plugin.define({
     let lastPostedTurn = 0
     const eventAbort = new AbortController()
     const pending = new Map<number, PendingRequest>()
-
     const write = (message: RpcMessage) => {
       if (!child || child.exitCode !== null || !child.stdin.writable) {
         throw new Error("Sidecar Orthogonal не запущен")
       }
       child.stdin.write(`${JSON.stringify(message)}\n`)
     }
-
     const request = async (method: string, params: unknown, timeoutMs = 30000): Promise<unknown> => {
       const proc = ensureSidecar()
       const ready = readyPromise
       if (ready) {
-        let timer: ReturnType<typeof setTimeout> | undefined
+        let readyTimer: ReturnType<typeof setTimeout> | undefined
         try {
           await Promise.race([
             ready,
             new Promise<never>((_, reject) => {
-              timer = setTimeout(() => reject(new Error("Sidecar Orthogonal не ответил ready")), 15000)
+              readyTimer = setTimeout(() => reject(new Error("Sidecar Orthogonal не ответил ready")), 15000)
             }),
           ])
         } finally {
-          if (timer) clearTimeout(timer)
+          if (readyTimer) clearTimeout(readyTimer)
         }
       }
       if (proc.exitCode !== null) throw new Error("Sidecar Orthogonal завершился")
@@ -125,7 +64,41 @@ export default Plugin.define({
         }
       })
     }
-
+    const runAction = async (text: string, history: unknown): Promise<string> => {
+      const directory = ctx.location.project?.canonical ?? ctx.location.project?.directory ?? ctx.location.directory
+      const session = await ctx.session.create({
+        title: `Орто: ${text.slice(0, 80)}`,
+        location: { directory },
+        model: selectedModel(ctx.options),
+        metadata: { orthogonal: true },
+      })
+      await ctx.session.prompt({ sessionID: session.id, text: buildActionPrompt(text, history), delivery: "queue" })
+      let timedOut = false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([
+          ctx.session.wait({ sessionID: session.id }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              timedOut = true
+              reject(new Error("Действие в OpenCode не завершилось вовремя"))
+            }, ACTION_TIMEOUT_MS)
+          }),
+        ])
+      } catch (error) {
+        if (timedOut) {
+          await ctx.session.interrupt({ sessionID: session.id }).catch((interruptError) => {
+            console.error(`[orthogonal] action interrupt failed: ${errorMessage(interruptError)}`)
+          })
+        }
+        throw error
+      } finally {
+        if (timer) clearTimeout(timer)
+      }
+      const reply = latestAssistantReply(await ctx.session.context({ sessionID: session.id }))
+      if (!reply) throw new Error("OpenCode не вернул текст ответа")
+      return reply
+    }
     const handleRequest = async (method: string, params: unknown): Promise<unknown> => {
       const text = isRecord(params) && typeof params.text === "string" ? params.text : ""
       if (method === "opencode.fast_answer") {
@@ -138,16 +111,31 @@ export default Plugin.define({
         return { text: reply }
       }
       if (method === "opencode.action") {
-        // AGENT:STUB [plugin]: opencode.action is not wired to OpenCode sessions yet.
-        return { text: "Действия в OpenCode пока не подключены. Могу ответить на вопрос." }
+        return { text: await runAction(text, isRecord(params) ? params.history : []) }
       }
       if (method === "ui.confirm") {
-        // AGENT:STUB [plugin]: tool confirmations are denied until the UI confirmation flow is wired.
-        return { approved: false }
+        if (!activeSessionID) {
+          console.warn("[orthogonal] ui.confirm without an active session")
+          return { approved: false }
+        }
+        const tool = isRecord(params) && typeof params.tool === "string" ? params.tool : "tool"
+        const risk = isRecord(params) && typeof params.risk === "string" ? params.risk : ""
+        const summary = text || tool
+        try {
+          await ctx.permission.assert({
+            sessionID: activeSessionID,
+            action: "orthogonal",
+            resources: [`${tool}: ${summary}`],
+            metadata: { tool, args: isRecord(params) ? params.args : {}, risk },
+          })
+          return { approved: true }
+        } catch (error) {
+          console.warn(`[orthogonal] confirmation rejected: ${errorMessage(error)}`)
+          return { approved: false }
+        }
       }
       throw new Error(`Неизвестный метод ${method}`)
     }
-
     const postToSession = async (sessionID: string, text: string) => {
       try {
         await ctx.session.synthetic({ sessionID, text, delivery: "queue" })
@@ -155,7 +143,6 @@ export default Plugin.define({
         console.error(`[orthogonal] session message failed: ${errorMessage(error)}`)
       }
     }
-
     const handleState = (raw: unknown) => {
       if (!isRecord(raw)) return
       const state = raw as AssistantState
@@ -170,7 +157,6 @@ export default Plugin.define({
       lastPostedTurn = turn
       if (activeSessionID) void postToSession(activeSessionID, `Орто: ${reply}`)
     }
-
     const handleLine = (line: string) => {
       if (!line.trim()) return
       let message: RpcMessage
@@ -210,7 +196,6 @@ export default Plugin.define({
       }
       if (message.method === "state.changed") handleState(message.params)
     }
-
     const ensureSidecar = (): ChildProcessWithoutNullStreams => {
       if (child && child.exitCode === null) return child
       const root =
@@ -252,7 +237,6 @@ export default Plugin.define({
       })
       return proc
     }
-
     const waitForTurn = async (turn: number, timeoutMs: number): Promise<AssistantState> => {
       const deadline = Date.now() + timeoutMs
       while (Date.now() < deadline) {
@@ -265,10 +249,8 @@ export default Plugin.define({
       }
       throw new Error("Таймаут ожидания ответа ассистента")
     }
-
     // Start eagerly so the global hotkey works before the first slash command.
     ensureSidecar()
-
     void (async () => {
       try {
         for await (const event of ctx.event.subscribe({ types: ["session.viewed"], signal: eventAbort.signal })) {
@@ -283,7 +265,6 @@ export default Plugin.define({
         }
       }
     })()
-
     const registration = await ctx.command.transform((editor) => {
       editor.add({
         name: "orto",
@@ -359,7 +340,6 @@ export default Plugin.define({
         },
       })
     })
-
     return async () => {
       eventAbort.abort()
       await registration.dispose().catch((error) => {

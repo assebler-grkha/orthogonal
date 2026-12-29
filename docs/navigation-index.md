@@ -21,7 +21,7 @@
 | `orthogonal/tts/` | TTS-провайдеры и реестр | `registry.py`: `register_tts`, `build_tts`; `sapi.py`: `SapiTts`; `piper.py`: `PiperTts`; `silero.py`: `SileroTts`; `text.py`: `clean_for_speech`, `split_for_speech` |
 | `orthogonal/tools/` | Инструменты и подтверждения | `registry.py`: `ToolRegistry`, `ToolSpec`; `windows.py`: `register_windows_tools` |
 | `orthogonal/wakeword/` | Интерфейс детектора «Орто» | `base.py`: `WakeWordDetector`, `NullWakeWordDetector` |
-| `.opencode/plugins/orthogonal/` | Плагин OpenCode | `index.ts`: запуск sidecar через `pythonw`, `/orto <вопрос>`, `/orto-voice`, `opencode.fast_answer`, ответы из `state.changed` в активную сессию (`session.viewed`) |
+| `.opencode/plugins/orthogonal/` | Плагин OpenCode | `index.ts`: запуск sidecar через `pythonw`, `/orto <вопрос>`, `/orto-voice`, `opencode.fast_answer`, `opencode.action` (служебная сессия: `session.create` → `prompt` → `wait` → `context`), `ui.confirm` через `permission.assert`, ответы из `state.changed` в активную сессию (`session.viewed`) |
 | `tests/` | Unit + интеграционный stdio | `test_server.py`, `test_rpc.py`, `test_bridge.py`, `test_hex.py`, `test_hotkey.py`, `test_tools.py`, `test_tts.py`, `test_router.py`, `test_memory.py`, `test_config.py`, `test_orchestrator.py` |
 | `docs/` | Спека, архитектура, протокол, план, ADR | `specs/orthogonal-v1.md`, `architecture/overview.md`, `architecture/protocol.md`, `plans/0001-python-foundation.md` |
 
