@@ -26,6 +26,29 @@ type PendingRequest = {
   timer: ReturnType<typeof setTimeout>
 }
 
+type ModelRef = {
+  providerID: string
+  id: string
+  variant?: string
+}
+
+// OpenCode Go DeepSeek V4.1 Flash has no "none" variant; low is the minimum reasoning effort.
+const DEFAULT_MODEL: ModelRef = { providerID: "opencode-go", id: "deepseek-v4.1-flash", variant: "low" }
+
+function selectedModel(options: Record<string, unknown>): ModelRef {
+  const raw = typeof options.model === "string" ? options.model : process.env.ORTHOGONAL_MODEL
+  const value = raw?.trim()
+  if (!value) return DEFAULT_MODEL
+  const [ref, variant] = value.split("#", 2)
+  const slash = ref.indexOf("/")
+  if (slash <= 0) return DEFAULT_MODEL
+  return {
+    providerID: ref.slice(0, slash),
+    id: ref.slice(slash + 1),
+    ...(variant ? { variant } : {}),
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
@@ -105,6 +128,7 @@ export default Plugin.define({
       if (method === "opencode.fast_answer") {
         const result = await ctx.experimental.generate.text({
           prompt: buildPrompt(text, isRecord(params) ? params.history : []),
+          model: selectedModel(ctx.options),
         })
         const reply = typeof result.text === "string" ? result.text.trim() : ""
         if (!reply) throw new Error("Модель вернула пустой ответ")

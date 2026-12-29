@@ -19,7 +19,7 @@
 | TTS | `orthogonal/tts/registry.py` | SAPI — живая генерация WAV через PowerShell `SetOutputToWaveFile` прошла, голоса установлены (`Microsoft David/Zira/Irina Desktop`); на слух не проверялось. Piper — адаптер (бинарник/модель не установлены). Silero — заглушка (`AGENT:STUB`) |
 | Инструменты Windows | `orthogonal/tools/registry.py`, `tools/windows.py` | Реестр рисков и гейт подтверждений проверены; `open_url`, `open_path`, `media_key`, `type_text` (с фейками в тестах) |
 | Wake word | `orthogonal/wakeword/base.py` | Только интерфейс `WakeWordDetector` + `NullWakeWordDetector`; модель «Орто» не обучена |
-| Минимальный плагин OpenCode | `.opencode/plugins/orthogonal/index.ts` | Автозагрузка из `.opencode/plugins/`; запускает `python -m orthogonal serve`, команда `/orto <вопрос>` → `ask` → `opencode.fast_answer` через `ctx.experimental.generate.text`, ответ дублируется в сессию через `ctx.session.synthetic`; подписки на состояние и пилюли нет |
+| Минимальный плагин OpenCode | `.opencode/plugins/orthogonal/index.ts` | Автозагрузка из `.opencode/plugins/`; запускает `python -m orthogonal serve`, команда `/orto <вопрос>` → `ask` → `opencode.fast_answer` через `ctx.experimental.generate.text` на `opencode-go/deepseek-v4.1-flash#low` (переопределение `ORTHOGONAL_MODEL` / `options.model`), ответ дублируется в сессию через `ctx.session.synthetic`; подписки на состояние и пилюли нет |
 
 ## Что НЕ сделано / не проверено
 
