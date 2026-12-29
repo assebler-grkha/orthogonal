@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import time
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +16,7 @@ class FakeStt:
         self.started = 0
         self.stopped = 0
         self.cancelled = 0
+        self.transcribed: list[Path] = []
 
     async def start_dictation(self) -> None:
         self.started += 1
@@ -24,6 +27,32 @@ class FakeStt:
 
     async def cancel_dictation(self) -> None:
         self.cancelled += 1
+
+    async def transcribe_file(self, path: Path) -> str:
+        self.transcribed.append(path)
+        return self.text
+
+
+class FakeCapture:
+    def __init__(self) -> None:
+        self.speech_seen = False
+        self.last_loud = 0.0
+        self.started = 0
+        self.stopped = 0
+        self.files: list[Path] = []
+
+    def start(self) -> None:
+        self.started += 1
+
+    def stop(self) -> None:
+        self.stopped += 1
+
+    def activity(self) -> tuple[bool, float]:
+        return self.speech_seen, self.last_loud
+
+    def write_wav(self, path: Path) -> None:
+        path.write_bytes(b"RIFF")
+        self.files.append(path)
 
 
 class FakeTts:
@@ -212,6 +241,60 @@ async def test_shutdown_while_listening_cancels_dictation() -> None:
     await orch.shutdown()
     assert stt.cancelled == 1
     assert tts.stopped == 1
+
+
+@pytest.mark.asyncio
+async def test_auto_listen_starts_transcription_during_pause_and_sends_request() -> None:
+    started = asyncio.Event()
+
+    class SlowStt(FakeStt):
+        async def transcribe_file(self, path: Path) -> str:
+            self.transcribed.append(path)
+            started.set()
+            await asyncio.sleep(0.08)
+            return self.text
+
+    stt = SlowStt("привет")
+    capture = FakeCapture()
+    bridge = FakeBridge()
+    orch = Orchestrator(
+        Settings(speak=False),
+        stt,
+        FakeTts(),
+        bridge,
+        auto_listen=True,
+        capture_factory=lambda: capture,
+        pause_seconds=0.25,
+        snapshot_delay=0.05,
+    )
+    assert await orch.start_listening() == {"ok": True}
+    capture.speech_seen = True
+    capture.last_loud = time.monotonic()
+    await asyncio.wait_for(started.wait(), timeout=1.0)
+    assert len(stt.transcribed) == 1
+    assert orch.snapshot()["phase"] == "listening"
+    await _wait_idle(orch)
+    assert stt.started == 0
+    assert len(stt.transcribed) == 1
+    assert capture.stopped == 1
+    assert bridge.fast[0][0] == "привет"
+
+
+@pytest.mark.asyncio
+async def test_auto_listen_cancel_stops_capture() -> None:
+    capture = FakeCapture()
+    orch = Orchestrator(
+        Settings(),
+        FakeStt(),
+        FakeTts(),
+        FakeBridge(),
+        auto_listen=True,
+        capture_factory=lambda: capture,
+    )
+    await orch.start_listening()
+    await orch.cancel()
+    assert capture.stopped == 1
+    assert orch.snapshot()["phase"] == "idle"
 
 
 @pytest.mark.asyncio

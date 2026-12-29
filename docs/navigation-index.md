@@ -14,7 +14,7 @@
 | `orthogonal/memory.py` | Память последних 5 реплик | `ConversationMemory`, `Message` |
 | `orthogonal/router.py` | Эвристики fast/action | `decide_route` |
 | `orthogonal/bridge.py` | Вызовы плагина OpenCode | `RpcBridge` (`fast_answer`, `run_action`, `confirm`, `resolve_confirm`) |
-| `orthogonal/orchestrator.py` | Пайплайн listen→STT→route→answer→TTS | `Orchestrator` (`ask`, `start_listening`, `stop_listening`, `toggle_listening`, `cancel`, `call_tool`, `_run_turn`) |
+| `orthogonal/orchestrator.py`, `speech_capture.py` | Пайплайн listen→STT→route→answer→TTS; автозавершение записи по паузе | `Orchestrator` (`ask`, `start_listening`, `stop_listening`, `toggle_listening`, `cancel`, `call_tool`, `_run_turn`; `auto_listen`, `_monitor_listening`, `_begin_snapshot`); `SpeechCapture` (`start`, `stop`, `activity`, `write_wav`) — WAV-запись с микрофона, речь/тишина по RMS, снимок для параллельной расшифровки |
 | `orthogonal/hotkey.py` | Глобальный push-to-talk хоткей Windows | `parse_hotkey`, `HotkeyListener` (RegisterHotKey + message loop в daemon-потоке) |
 | `orthogonal/notifier.py` | Статусы и ответы в Windows-тостах | `WindowsToastNotifier` (PowerShell/WinRT, очередь в daemon-потоке), `StateNotifications` (фазы → «Слушаю…», «Думаю…», ответ, ошибка); фолбэк, когда пилюля отключена |
 | `orthogonal/pill.py`, `pill_win32.py`, `pill_input.py` | Always-on-top пилюля Windows (ctypes layered window, перетаскивание, кнопки, сохранение позиции) | `PillWindow`, `build_pill`, `load_position`/`save_position` (`pill_state.json` рядом с конфигом, клэмп по виртуальному экрану); `pill_input`: `PillInputMixin` (`_wndproc`, `WM_NCHITTEST`, drag/click); `pill_win32`: структуры/константы Win32, `_load_api` |

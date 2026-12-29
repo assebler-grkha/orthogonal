@@ -64,6 +64,7 @@ class OrthogonalServer:
             bridge=self.bridge,
             tools=self.tools,
             emit_state=self._emit_state,
+            auto_listen=True,
         )
         self._register_methods()
 
