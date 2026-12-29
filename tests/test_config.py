@@ -10,6 +10,7 @@ def test_defaults() -> None:
     assert settings.conversation_limit == 5
     assert settings.tts_provider == "sapi"
     assert settings.notify is True
+    assert settings.pill_animation == "dots"
 
 
 def test_load_missing_returns_defaults(tmp_path) -> None:
@@ -39,3 +40,9 @@ def test_update_ignores_unknown_and_validates() -> None:
 def test_unknown_tts_provider_falls_back_to_sapi() -> None:
     settings = Settings.from_dict({"tts_provider": "unknown"})
     assert settings.tts_provider == "sapi"
+
+
+def test_pill_animation_is_validated() -> None:
+    assert Settings.from_dict({"pill_animation": "line"}).pill_animation == "line"
+    assert Settings.from_dict({"pill_animation": "border"}).pill_animation == "border"
+    assert Settings.from_dict({"pill_animation": "unknown"}).pill_animation == "dots"

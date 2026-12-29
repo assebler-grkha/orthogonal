@@ -69,6 +69,7 @@ async def test_stdio_server_end_to_end(tmp_path) -> None:
     )
     env = os.environ.copy()
     env["ORTHOGONAL_CONFIG"] = str(config)
+    env["ORTHOGONAL_PILL"] = "0"
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUNBUFFERED"] = "1"
     proc = await asyncio.create_subprocess_exec(
@@ -114,9 +115,12 @@ async def test_stdio_server_end_to_end(tmp_path) -> None:
         ]
         assert not any(p["phase"] == "speaking" for p in client.states)
 
-        patched = await peer.call("set_settings", {"patch": {"confirm_mode": "all"}})
+        patched = await peer.call("set_settings", {"patch": {"confirm_mode": "all", "pill_animation": "border"}})
         assert patched["settings"]["confirm_mode"] == "all"
-        assert json.loads(config.read_text(encoding="utf-8"))["confirm_mode"] == "all"
+        assert patched["settings"]["pill_animation"] == "border"
+        saved = json.loads(config.read_text(encoding="utf-8"))
+        assert saved["confirm_mode"] == "all"
+        assert saved["pill_animation"] == "border"
 
         tool_task = asyncio.create_task(
             peer.call("tool.call", {"name": "open_url", "args": {"url": "https://example.com"}})

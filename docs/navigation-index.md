@@ -16,21 +16,24 @@
 | `orthogonal/bridge.py` | Вызовы плагина OpenCode | `RpcBridge` (`fast_answer`, `run_action`, `confirm`, `resolve_confirm`) |
 | `orthogonal/orchestrator.py` | Пайплайн listen→STT→route→answer→TTS | `Orchestrator` (`ask`, `start_listening`, `stop_listening`, `toggle_listening`, `cancel`, `call_tool`, `_run_turn`) |
 | `orthogonal/hotkey.py` | Глобальный push-to-talk хоткей Windows | `parse_hotkey`, `HotkeyListener` (RegisterHotKey + message loop в daemon-потоке) |
-| `orthogonal/notifier.py` | Статусы и ответы в Windows-тостах | `WindowsToastNotifier` (PowerShell/WinRT, очередь в daemon-потоке), `StateNotifications` (фазы → «Слушаю…», «Думаю…», ответ, ошибка) |
-| `orthogonal/server.py` | RPC-методы плагина | `OrthogonalServer` (`get_state`, `ask`, `set_settings`, `tool.call`…); `_emit_state` шлёт `state.changed` и обновляет уведомления |
+| `orthogonal/notifier.py` | Статусы и ответы в Windows-тостах | `WindowsToastNotifier` (PowerShell/WinRT, очередь в daemon-потоке), `StateNotifications` (фазы → «Слушаю…», «Думаю…», ответ, ошибка); фолбэк, когда пилюля отключена |
+| `orthogonal/pill.py`, `pill_win32.py` | Always-on-top пилюля Windows (ctypes layered window, перетаскивание, кнопки) | `PillWindow`, `build_pill`; `pill_win32`: структуры/константы Win32, `_load_api` |
+| `orthogonal/pill_render.py`, `pill_views.py`, `pill_theme.py` | Отрисовка пилюли (Pillow): idle/busy/answer, раскрытая запись, палитра/шрифты | `PillRenderer`, `PillViewsMixin`, цвета/размеры/`_FONTS` |
+| `orthogonal/pill_animation.py` | Геометрия трёх анимаций | `line_waves`, `dot_wave` (55×5), `border_segments`, `rounded_rect_points` |
+| `orthogonal/server.py` | RPC-методы плагина | `OrthogonalServer` (`get_state`, `ask`, `set_settings`, `tool.call`…); `_emit_state` шлёт `state.changed`, обновляет пилюлю и уведомления |
 | `orthogonal/stt/` | STT-провайдеры | `hex.py`: `HexStt`, `CommandResult`, `run_subprocess`; `base.py`: `SttProvider` |
 | `orthogonal/tts/` | TTS-провайдеры и реестр | `registry.py`: `register_tts`, `build_tts`; `sapi.py`: `SapiTts`; `piper.py`: `PiperTts`; `silero.py`: `SileroTts`; `text.py`: `clean_for_speech`, `split_for_speech` |
 | `orthogonal/tools/` | Инструменты и подтверждения | `registry.py`: `ToolRegistry`, `ToolSpec`; `windows.py`: `register_windows_tools` |
 | `orthogonal/wakeword/` | Интерфейс детектора «Орто» | `base.py`: `WakeWordDetector`, `NullWakeWordDetector` |
 | `.opencode/plugins/orthogonal/` | Плагин OpenCode | `index.ts`: запуск sidecar через `pythonw`, `/orto <вопрос>`, `/orto-voice`, `opencode.fast_answer`, `opencode.action` (служебная сессия: `session.create` → `prompt` → `wait` → `context`), `ui.confirm` через `permission.assert`; в основную сессию ничего не пишет (`session.synthetic` не используется), `/orto`/`/orto-voice` только запускают sidecar; `helpers.ts` — модель, промпты, разбор ответа |
-| `tests/` | Unit + интеграционный stdio | `test_server.py`, `test_rpc.py`, `test_bridge.py`, `test_hex.py`, `test_hotkey.py`, `test_notifier.py`, `test_tools.py`, `test_tts.py`, `test_router.py`, `test_memory.py`, `test_config.py`, `test_orchestrator.py` |
+| `tests/` | Unit + интеграционный stdio | `test_server.py`, `test_rpc.py`, `test_bridge.py`, `test_hex.py`, `test_hotkey.py`, `test_notifier.py`, `test_pill_animation.py`, `test_pill_render.py`, `test_tools.py`, `test_tts.py`, `test_router.py`, `test_memory.py`, `test_config.py`, `test_orchestrator.py` |
 | `docs/` | Спека, архитектура, протокол, план, ADR | `specs/orthogonal-v1.md`, `architecture/overview.md`, `architecture/protocol.md`, `plans/0001-python-foundation.md` |
 
 ## Ключевые контракты
 
 - `docs/progress.md` — точка продолжения: что готово, что не проверено, следующие шаги.
 - `docs/architecture/protocol.md` — JSON-RPC методы `get_state`, `ask`, `start_listening`, `stop_listening`, `cancel`, `confirm_response`, `tool.call`, `shutdown`, `ping`; обратные `opencode.fast_answer`, `opencode.action`, `ui.confirm`; уведомления `ready`, `state.changed`.
-- `Settings` (`orthogonal/config.py`) — единственный источник настроек; поля: `mode`, `wake_word`, `wake_enabled`, `hotkey`, `hex_path`, `speak`, `notify`, `tts_provider`, `tts_voice`, `tts_rate`, `piper_path`, `piper_model`, `silero_model`, `silero_voice`, `confirm_mode`, `conversation_limit`, `log_level`.
+- `Settings` (`orthogonal/config.py`) — единственный источник настроек; поля: `mode`, `wake_word`, `wake_enabled`, `hotkey`, `hex_path`, `speak`, `notify`, `tts_provider`, `tts_voice`, `tts_rate`, `piper_path`, `piper_model`, `silero_model`, `silero_voice`, `confirm_mode`, `pill_animation`, `conversation_limit`, `log_level`.
 - `ToolSpec.risk`: `safe` | `dangerous`, политика `confirm_mode`: `all` | `dangerous` | `never`.
 
 ## Рекомендации для агентов

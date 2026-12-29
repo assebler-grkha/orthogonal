@@ -70,8 +70,9 @@ class HotkeyListener:
         return self._registered
 
     def _run(self, mods: int, vk: int) -> None:
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
+        # Fresh WinDLL: ctypes.windll.user32 is shared and pill's argtypes would break byref(MSG).
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         self._thread_id = int(kernel32.GetCurrentThreadId())
         msg = wintypes.MSG()
         user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
@@ -95,7 +96,7 @@ class HotkeyListener:
         thread = self._thread
         if thread is None:
             return
-        user32 = ctypes.windll.user32
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
         if self._thread_id is not None:
             user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
         thread.join(timeout=2.0)

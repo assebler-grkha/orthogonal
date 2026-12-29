@@ -34,6 +34,7 @@ class OrthogonalServer:
         stt: Any = None,
         tts: Any = None,
         notifier: Any = None,
+        pill: Any = None,
     ) -> None:
         self.peer = peer
         self.settings = settings
@@ -42,6 +43,7 @@ class OrthogonalServer:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._hotkey_listener: HotkeyListener | None = None
         self._notifier = notifier
+        self._pill = pill
         self._state_notifications = StateNotifications(notifier) if notifier is not None else None
         self.tools = tools if tools is not None else ToolRegistry()
         if not self.tools.list():
@@ -62,6 +64,11 @@ class OrthogonalServer:
     async def _emit_state(self, snapshot: dict[str, Any]) -> None:
         if self.settings.notify and self._state_notifications is not None:
             self._state_notifications.update(snapshot)
+        if self._pill is not None:
+            try:
+                self._pill.update(snapshot)
+            except Exception as err:  # noqa: BLE001 - pill must not break the voice pipeline
+                log.warning("Pill update failed: %s", err)
         await self.peer.notify("state.changed", snapshot)
 
     def _register_methods(self) -> None:
@@ -94,6 +101,12 @@ class OrthogonalServer:
         tts = build_tts(new_settings)
         self.orchestrator.set_runtime(new_settings, tts)
         self._start_hotkey()
+        if self._pill is not None:
+            try:
+                self._pill.set_animation(new_settings.pill_animation)
+                self._pill.set_hotkey(new_settings.hotkey)
+            except Exception as err:  # noqa: BLE001 - pill must not break settings updates
+                log.warning("Pill settings update failed: %s", err)
         return {"settings": new_settings.to_dict()}
 
     async def _ask(self, params: JSON) -> JSON:
@@ -172,3 +185,6 @@ class OrthogonalServer:
         close = getattr(self._notifier, "close", None)
         if callable(close):
             close()
+        pill_close = getattr(self._pill, "close", None)
+        if callable(pill_close):
+            pill_close()

@@ -15,6 +15,7 @@ DEFAULT_HEX_PATH = r"C:\Users\Gregory\AppData\Roaming\hex\bin\hex.com"
 CONFIRM_MODES = ("all", "dangerous", "never")
 ROUTER_MODES = ("auto", "fast", "action")
 TTS_PROVIDERS = ("sapi", "piper", "silero", "none")
+PILL_ANIMATIONS = ("line", "dots", "border")
 
 
 @dataclass
@@ -34,6 +35,7 @@ class Settings:
     silero_model: str = "v4_ru"
     silero_voice: str = "baya"
     confirm_mode: str = "dangerous"
+    pill_animation: str = "dots"
     conversation_limit: int = 5
     log_level: str = "info"
 
@@ -57,6 +59,9 @@ class Settings:
             if key == "tts_provider" and value not in TTS_PROVIDERS:
                 log.warning("Unknown tts_provider %r; using sapi", value)
                 value = "sapi"
+            if key == "pill_animation" and value not in PILL_ANIMATIONS:
+                log.warning("Unknown pill_animation %r; using dots", value)
+                value = "dots"
             if key == "conversation_limit":
                 try:
                     value = max(1, min(50, int(value)))
@@ -104,6 +109,7 @@ def update_settings(current: Settings, patch: dict[str, Any]) -> Settings:
 __all__ = [
     "CONFIRM_MODES",
     "DEFAULT_HEX_PATH",
+    "PILL_ANIMATIONS",
     "ROUTER_MODES",
     "Settings",
     "TTS_PROVIDERS",

@@ -28,8 +28,36 @@ async def serve_stdio() -> int:
     _configure_logging(settings.log_level)
     transport = StdioTransport()
     peer = JsonRpcPeer(transport)
-    notifier = WindowsToastNotifier() if sys.platform == "win32" else None
-    server = OrthogonalServer(peer, settings, notifier=notifier)
+    loop = asyncio.get_running_loop()
+    holder: dict[str, OrthogonalServer] = {}
+
+    def schedule(method: str) -> None:
+        server = holder.get("server")
+        if server is None:
+            return
+        coroutine = getattr(server.orchestrator, method)()
+        try:
+            asyncio.run_coroutine_threadsafe(coroutine, loop)
+        except RuntimeError as err:
+            coroutine.close()
+            logging.getLogger(__name__).debug("Pill action %s skipped: %s", method, err)
+
+    pill = None
+    notifier = None
+    if sys.platform == "win32":
+        if os.environ.get("ORTHOGONAL_PILL", "1") != "0":
+            from orthogonal.pill import build_pill
+
+            pill = build_pill(
+                settings.pill_animation,
+                settings.hotkey,
+                lambda: schedule("stop_listening"),
+                lambda: schedule("cancel"),
+            )
+        if pill is None:
+            notifier = WindowsToastNotifier()
+    server = OrthogonalServer(peer, settings, notifier=notifier, pill=pill)
+    holder["server"] = server
     run_task = asyncio.create_task(peer.run())
     stop_task = asyncio.create_task(server.stop_event.wait())
     try:
