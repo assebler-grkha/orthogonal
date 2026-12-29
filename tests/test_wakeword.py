@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 import wave
 from pathlib import Path
 
@@ -54,13 +55,37 @@ def test_detector_triggers_with_cooldown() -> None:
     assert detector.evaluate(np.zeros(WINDOW_SAMPLES, dtype=np.float32), 15.0) is False
 
 
-def test_detector_default_requires_three_consecutive_hits() -> None:
+def test_detector_default_requires_five_consecutive_hits() -> None:
     detector = OrthogonalWakeWordDetector()
     positive = _read("pos_ortho.wav")[:WINDOW_SAMPLES]
     window = np.pad(positive, (0, max(0, WINDOW_SAMPLES - len(positive))))
-    assert detector.evaluate(window, 10.0) is False
-    assert detector.evaluate(window, 10.1) is False
+    for index in range(4):
+        assert detector.evaluate(window, 10.0 + index * 0.05) is False
     assert detector.evaluate(window, 10.2) is True
+
+
+def test_detector_callback_saves_wake_event(tmp_path: Path) -> None:
+    class FakeModel:
+        threshold = 0.5
+
+        def predict(self, _audio: np.ndarray) -> float:
+            return 0.99
+
+    detector = OrthogonalWakeWordDetector(model=FakeModel(), consecutive=1, event_dir=tmp_path)
+    detector._rate = 16000
+    audio = (0.1 * np.sin(np.linspace(0, 400, 12800))).astype(np.float32).reshape(-1, 1)
+    detector._callback(audio, len(audio), None, None)
+    deadline = time.monotonic() + 1.0
+    files: list[Path] = []
+    while time.monotonic() < deadline:
+        files = list(tmp_path.glob("wake-*.wav"))
+        if files:
+            break
+        time.sleep(0.01)
+    assert len(files) == 1
+    with wave.open(str(files[0]), "rb") as wav:
+        assert wav.getframerate() == 16000
+        assert wav.getnframes() > 0
 
 
 def test_detector_ignores_quiet_windows_and_resets_hits() -> None:

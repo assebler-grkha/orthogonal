@@ -215,7 +215,9 @@ class OrthogonalServer:
             return
         if self._wake_detector is None:
             try:
-                self._wake_detector = OrthogonalWakeWordDetector()
+                self._wake_detector = OrthogonalWakeWordDetector(
+                    event_dir=default_config_path().parent / "wake_events"
+                )
             except Exception as err:  # noqa: BLE001 - wake word is optional
                 log.warning("Wake word model unavailable: %s", err)
                 return

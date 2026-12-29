@@ -45,6 +45,7 @@ class Orchestrator:
         capture_factory: Callable[[], Any] | None = None,
         pause_seconds: float = 2.0,
         snapshot_delay: float = 0.4,
+        followup_timeout: float = 10.0,
     ) -> None:
         self.settings = settings
         self.stt = stt
@@ -59,6 +60,8 @@ class Orchestrator:
         self._capture_factory = capture_factory
         self._pause_seconds = max(0.05, pause_seconds)
         self._snapshot_delay = max(0.0, min(snapshot_delay, self._pause_seconds))
+        self._followup_timeout = max(0.05, followup_timeout)
+        self._followup_deadline: float | None = None
         self._capture: Any | None = None
         self._auto_active = False
         self._listen_task: asyncio.Task[Any] | None = None
@@ -173,7 +176,7 @@ class Orchestrator:
             if self._task is asyncio.current_task():
                 self._task = None
         if resume and self.state.turn_id == turn:
-            await self.start_listening()
+            await self.start_listening(followup=True)
 
     async def _execute_fast_action(self, action: FastAction) -> str:
         self.state.set_phase(Phase.ACTING)
@@ -206,7 +209,7 @@ class Orchestrator:
             await self.tts.speak(sentence)
             spoken.append(sentence)
 
-    async def start_listening(self) -> dict[str, Any]:
+    async def start_listening(self, followup: bool = False) -> dict[str, Any]:
         if self._busy():
             return {"ok": False, "error": "Ассистент занят предыдущим запросом"}
         if self.state.phase != Phase.IDLE.value:
@@ -218,6 +221,7 @@ class Orchestrator:
         self.state.route = ""
         await self._emit()
         if self._auto_listen and self._start_auto_capture():
+            self._followup_deadline = time.monotonic() + self._followup_timeout if followup else None
             return {"ok": True}
         try:
             await self.stt.start_dictation()
@@ -249,6 +253,12 @@ class Orchestrator:
             await asyncio.sleep(0.05)
             seen, last_loud = capture.activity()
             if not seen:
+                if self._followup_deadline is not None and time.monotonic() >= self._followup_deadline:
+                    log.info("Follow-up listening timed out after %.1f s", self._followup_timeout)
+                    self._cancel_capture()
+                    self.state.set_phase(Phase.IDLE)
+                    await self._emit()
+                    return
                 continue
             idle = time.monotonic() - last_loud
             if idle >= self._pause_seconds:
@@ -313,6 +323,7 @@ class Orchestrator:
         self._snapshot_task = None
         self._listen_task = None
         self._auto_active = False
+        self._followup_deadline = None
         if monitor is not None and monitor is not asyncio.current_task() and not monitor.done():
             monitor.cancel()
         if capture is not None:

@@ -389,6 +389,25 @@ async def test_voice_turn_resumes_listening_after_answer() -> None:
 
 
 @pytest.mark.asyncio
+async def test_followup_listening_times_out_without_speech() -> None:
+    capture = FakeCapture()
+    stt = FakeStt()
+    orch = Orchestrator(
+        Settings(speak=False),
+        stt,
+        FakeTts(),
+        FakeBridge(),
+        auto_listen=True,
+        capture_factory=lambda: capture,
+        followup_timeout=0.1,
+    )
+    assert await orch.start_listening(followup=True) == {"ok": True}
+    await _wait_until(lambda: orch.snapshot()["phase"] == "idle", timeout=1.0)
+    assert capture.stopped == 1
+    assert stt.transcribed == []
+
+
+@pytest.mark.asyncio
 async def test_auto_listen_cancel_stops_capture() -> None:
     capture = FakeCapture()
     orch = Orchestrator(
