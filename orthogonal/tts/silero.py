@@ -1,4 +1,4 @@
-"""Silero TTS provider backed by a cached v4_ru package model."""
+"""Silero TTS provider backed by cached v4_ru/v5_6_ru package models."""
 
 from __future__ import annotations
 
@@ -27,8 +27,13 @@ SAMPLE_RATE = 48000
 _MODEL_URLS = {
     # models.silero.ai is unreachable here; Hugging Face mirrors the official v4 package.
     "v4_ru": "https://huggingface.co/Derur/silero-models/resolve/main/tts/ru/ru_v4/v4_ru.pt",
+    "v5_6_ru": "https://models.silero.ai/models/tts/ru/v5_6_ru.pt",
 }
 _VOICES = ("aidar", "baya", "kseniya", "xenia", "eugene", "random")
+_MODEL_VOICES = {
+    "v4_ru": _VOICES,
+    "v5_6_ru": ("aidar", "baya", "kseniya", "xenia", "eugene"),
+}
 _MODEL_CACHE: dict[str, Any] = {}
 _MODEL_LOCK = threading.Lock()
 
@@ -98,16 +103,20 @@ class SileroTts:
             log.warning("Silero warmup skipped: %s", err)
 
     def _synthesize(self, text: str) -> tuple[np.ndarray, int]:
-        if self._voice not in _VOICES:
-            raise TtsError(f"Неизвестный голос Silero {self._voice!r} ({', '.join(_VOICES)})")
+        voices = _MODEL_VOICES.get(self._model_name, _VOICES)
+        if self._voice not in voices:
+            raise TtsError(f"Неизвестный голос Silero {self._voice!r} ({', '.join(voices)})")
         model = self._load_model()
         import torch
 
         speakable = normalize_for_silero(text)
         if not speakable:
             raise TtsError("Silero TTS: пустой текст после нормализации")
+        kwargs: dict[str, Any] = {"text": speakable, "speaker": self._voice, "sample_rate": SAMPLE_RATE}
+        if self._model_name.startswith("v5_"):
+            kwargs.update(put_accent=True, put_yo=True, put_stress_homo=True, put_yo_homo=True)
         with torch.no_grad():
-            audio = model.apply_tts(text=speakable, speaker=self._voice, sample_rate=SAMPLE_RATE)
+            audio = model.apply_tts(**kwargs)
         if hasattr(audio, "detach"):
             samples = audio.detach().cpu().numpy()
         else:

@@ -107,6 +107,35 @@ def test_silero_normalizes_numbers_percent_and_latin(monkeypatch) -> None:
     assert calls == ["Скидка двадцать пять процентов на Виндовс, версия три целых пять десятых"]
 
 
+def test_silero_v5_passes_stress_flags(monkeypatch) -> None:
+    tts = SileroTts(model="v5_6_ru", voice="xenia")
+    calls: list[dict[str, object]] = []
+
+    class FakeModel:
+        def apply_tts(self, **kwargs: object) -> np.ndarray:
+            calls.append(kwargs)
+            return np.ones(480, dtype=np.float32) * 0.1
+
+    monkeypatch.setattr(tts, "_load_model", lambda: FakeModel())
+    tts._synthesize("Привет")
+    assert calls == [
+        {
+            "text": "Привет",
+            "speaker": "xenia",
+            "sample_rate": 48000,
+            "put_accent": True,
+            "put_yo": True,
+            "put_stress_homo": True,
+            "put_yo_homo": True,
+        }
+    ]
+
+
+def test_silero_v5_rejects_random_voice() -> None:
+    with pytest.raises(TtsError):
+        SileroTts(model="v5_6_ru", voice="random")._synthesize("Привет")
+
+
 @pytest.mark.asyncio
 async def test_silero_unknown_model_raises() -> None:
     with pytest.raises(TtsError):
