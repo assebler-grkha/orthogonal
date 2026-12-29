@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import logging
 import sys
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 from orthogonal.audio_level import MicLevelMonitor, output_level
-from orthogonal.pill_theme import MARGIN
+from orthogonal.pill_input import PillInputMixin
 from orthogonal.pill_win32 import (
     AC_SRC_ALPHA,
     AC_SRC_OVER,
@@ -23,16 +25,14 @@ from orthogonal.pill_win32 import (
     MSG,
     PM_REMOVE,
     POINT,
-    SCREEN_METRICS_X,
-    SCREEN_METRICS_Y,
     SIZE,
+    SM_CXVIRTUALSCREEN,
+    SM_CYVIRTUALSCREEN,
+    SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN,
     SW_SHOWNOACTIVATE,
     ULW_ALPHA,
     WM_CLOSE,
-    WM_NCHITTEST,
-    WM_LBUTTONDOWN,
-    WM_LBUTTONUP,
-    WM_MOUSEMOVE,
     WNDPROC,
     WS_EX_LAYERED,
     WS_EX_NOACTIVATE,
@@ -45,7 +45,36 @@ from orthogonal.pill_win32 import (
 log = logging.getLogger(__name__)
 
 
-class PillWindow:
+def default_state_path() -> Path:
+    from orthogonal.config import default_config_path
+
+    return default_config_path().with_name("pill_state.json")
+
+
+def load_position(path: Path | None) -> tuple[int, int] | None:
+    if path is None:
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        x, y = data.get("x"), data.get("y")
+        if isinstance(x, int) and isinstance(y, int):
+            return x, y
+    except (OSError, ValueError, AttributeError) as err:
+        log.debug("Pill position not loaded: %s", err)
+    return None
+
+
+def save_position(path: Path | None, x: int, y: int) -> None:
+    if path is None:
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"x": int(x), "y": int(y)}), encoding="utf-8")
+    except OSError as err:
+        log.debug("Pill position not saved: %s", err)
+
+
+class PillWindow(PillInputMixin):
     """Runs the Win32 layered window and animation loop on a daemon thread."""
 
     def __init__(
@@ -55,7 +84,9 @@ class PillWindow:
         on_finish: Callable[[], None],
         on_cancel: Callable[[], None],
         renderer_cls: Any,
+        state_path: Path | None = None,
     ) -> None:
+        self._state_path = state_path
         self._renderer_cls = renderer_cls
         self._animation = animation
         self._hotkey = hotkey
@@ -214,9 +245,16 @@ class PillWindow:
 
     def _place_initial(self) -> None:
         api = self._require_api()
-        screen_w = api.user32.GetSystemMetrics(SCREEN_METRICS_X)
-        self._x = max(0, (screen_w - self._dib_w) // 2)
-        self._y = 28
+        loaded = load_position(self._state_path)
+        if loaded is not None:
+            self._x, self._y = loaded
+            self._clamp()
+            return
+        left = api.user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
+        top = api.user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
+        screen_w = api.user32.GetSystemMetrics(SM_CXVIRTUALSCREEN)
+        self._x = left + max(0, (screen_w - self._dib_w) // 2)
+        self._y = top + 28
 
     def _ensure_dib(self, size: tuple[int, int]) -> None:
         width, height = size
@@ -276,88 +314,19 @@ class PillWindow:
 
     def _clamp(self) -> None:
         api = self._require_api()
-        screen_w = api.user32.GetSystemMetrics(SCREEN_METRICS_X)
-        screen_h = api.user32.GetSystemMetrics(SCREEN_METRICS_Y)
-        self._x = max(0, min(self._x, max(0, screen_w - self._win_w)))
-        self._y = max(0, min(self._y, max(0, screen_h - self._win_h)))
+        left = api.user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
+        top = api.user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
+        screen_w = api.user32.GetSystemMetrics(SM_CXVIRTUALSCREEN)
+        screen_h = api.user32.GetSystemMetrics(SM_CYVIRTUALSCREEN)
+        self._x = max(left, min(self._x, max(left, left + screen_w - self._win_w)))
+        self._y = max(top, min(self._y, max(top, top + screen_h - self._win_h)))
 
-    def _wndproc(self, hwnd: int, msg: int, wparam: int, lparam: int) -> int:
-        try:
-            if msg == WM_NCHITTEST:
-                screen_x, screen_y = self._coords(lparam)
-                local_x = screen_x - self._x
-                local_y = screen_y - self._y
-                if MARGIN <= local_x < self._win_w - MARGIN and MARGIN <= local_y < self._win_h - MARGIN:
-                    return 1  # HTCLIENT: the pill receives clicks and drags
-                return -1  # HTTRANSPARENT: shadow clicks pass through
-            if msg == WM_LBUTTONDOWN:
-                self._mouse_down(lparam)
-            elif msg == WM_MOUSEMOVE:
-                self._mouse_move()
-            elif msg == WM_LBUTTONUP:
-                self._mouse_up(lparam)
-            elif msg == WM_CLOSE:
-                self._closing = True
-                return 0
-        except Exception as err:  # noqa: BLE001 - window callback must not raise into Win32
-            log.warning("Pill window message failed: %s", err)
-        api = self._require_api()
-        return api.user32.CallWindowProcW(ctypes.c_void_p(self._old_proc), hwnd, msg, wparam, lparam)
-
-    @staticmethod
-    def _coords(lparam: int) -> tuple[int, int]:
-        x = lparam & 0xFFFF
-        y = (lparam >> 16) & 0xFFFF
-        return (x - 65536 if x >= 32768 else x), (y - 65536 if y >= 32768 else y)
-
-    def _mouse_down(self, lparam: int) -> None:
-        api = self._require_api()
-        x, y = self._coords(lparam)
-        button = self._renderer.button_at(x, y)
-        if button is not None:
-            self._pressed = button
-            api.user32.SetCapture(self._hwnd)
-            return
-        cursor = POINT()
-        if api.user32.GetCursorPos(ctypes.byref(cursor)):
-            self._drag_offset = (cursor.x - self._x, cursor.y - self._y)
-            self._dragging = True
-            api.user32.SetCapture(self._hwnd)
-
-    def _mouse_move(self) -> None:
-        if not self._dragging:
-            return
-        api = self._require_api()
-        cursor = POINT()
-        if not api.user32.GetCursorPos(ctypes.byref(cursor)):
-            return
-        new_x = cursor.x - self._drag_offset[0]
-        new_y = cursor.y - self._drag_offset[1]
-        if (new_x, new_y) != (self._x, self._y):
-            self._x, self._y = new_x, new_y
-            self._clamp()
-            self._present()
-
-    def _mouse_up(self, lparam: int) -> None:
-        api = self._require_api()
-        pressed = self._pressed
-        self._pressed = None
-        self._dragging = False
-        api.user32.ReleaseCapture()
-        if pressed is None:
-            return
-        x, y = self._coords(lparam)
-        if self._renderer.button_at(x, y) != pressed:
-            return
-        callback = self._callbacks.get(pressed)
-        if callback is None:
-            return
-        try:
-            callback()
-        except Exception as err:  # noqa: BLE001 - button callback runs inside Win32 message handling
-            log.warning("Pill button %s failed: %s", pressed, err)
+    def _save_position(self) -> None:
+        save_position(self._state_path, self._x, self._y)
 
     def _cleanup(self) -> None:
+        if self._shown and self._state_path is not None:
+            save_position(self._state_path, self._x, self._y)
         if self._level_monitor is not None:
             self._level_monitor.stop()
             self._level_monitor = None
@@ -385,6 +354,7 @@ def build_pill(
     hotkey: str,
     on_finish: Callable[[], None],
     on_cancel: Callable[[], None],
+    state_path: Path | None = None,
 ) -> PillWindow | None:
     if sys.platform != "win32":
         return None
@@ -393,7 +363,14 @@ def build_pill(
     except ImportError as err:
         log.warning("Pill disabled: %s", err)
         return None
-    window = PillWindow(animation, hotkey, on_finish, on_cancel, PillRenderer)
+    window = PillWindow(
+        animation,
+        hotkey,
+        on_finish,
+        on_cancel,
+        PillRenderer,
+        state_path=state_path if state_path is not None else default_state_path(),
+    )
     if not window.wait_ready(3.0):
         log.warning("Pill window did not start")
         window.close()
