@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+import ctypes.wintypes as wt
 import sys
+import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -70,6 +72,91 @@ def _window_control(action: str) -> str:
             raise ToolError("Нет активного окна")
         user32.ShowWindow(hwnd, command)
     return _WINDOW_ACTIONS[action]
+
+
+_APP_PROCESS_ALIASES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (
+        ("браузер", "chrome", "хром", "google", "edge", "firefox"),
+        (
+            "chrome.exe",
+            "msedge.exe",
+            "firefox.exe",
+            "zen.exe",
+            "chromium.exe",
+            "brave.exe",
+            "opera.exe",
+            "vivaldi.exe",
+            "yandex.exe",
+        ),
+    ),
+    (("telegram", "телеграм"), ("telegram.exe",)),
+    (("word", "ворд"), ("winword.exe",)),
+    (("excel", "эксель"), ("excel.exe",)),
+    (("проводник", "explorer"), ("explorer.exe",)),
+    (("блокнот", "notepad"), ("notepad.exe",)),
+)
+
+
+def _window_process_name(hwnd: int, user32: Any, kernel32: Any) -> str:
+    pid = wt.DWORD()
+    user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
+    handle = kernel32.OpenProcess(0x1000, False, pid.value)
+    if not handle:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        size = wt.DWORD(1024)
+        if kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+            return Path(buf.value).name.lower()
+    finally:
+        kernel32.CloseHandle(handle)
+    return ""
+
+
+def focus_app_window(text: str) -> str | None:
+    """Bring the app mentioned in the request to the foreground for DeskDive."""
+    if sys.platform != "win32":
+        return None
+    lowered = text.lower()
+    targets: set[str] = set()
+    for keywords, processes in _APP_PROCESS_ALIASES:
+        if any(keyword in lowered for keyword in keywords):
+            targets.update(processes)
+    if not targets:
+        return None
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    user32.GetForegroundWindow.restype = wt.HWND
+    foreground = user32.GetForegroundWindow()
+    if foreground and _window_process_name(foreground, user32, kernel32) in targets:
+        return None
+    candidates: list[tuple[int, str]] = []
+
+    def callback(hwnd: int, _lparam: int) -> bool:
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        title = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, title, length + 1)
+        if _window_process_name(hwnd, user32, kernel32) in targets:
+            candidates.append((hwnd, title.value))
+        return True
+
+    proc = ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)(callback)
+    user32.EnumWindows(proc, 0)
+    for hwnd, title in candidates:
+        user32.ShowWindow(hwnd, 9)
+        user32.keybd_event(0x12, 0, 0, 0)
+        user32.SetForegroundWindow(hwnd)
+        user32.keybd_event(0x12, 0, 2, 0)
+        time.sleep(0.25)
+        current = user32.GetForegroundWindow()
+        if current and _window_process_name(current, user32, kernel32) in targets:
+            return title
+    return None
 
 
 def _window_close() -> str:
@@ -229,4 +316,4 @@ def register_desktop_tools(
     registry.register(ToolSpec("time_date", "Текущее время и дата", "safe", time_date))
 
 
-__all__ = ["format_date", "format_time", "register_desktop_tools"]
+__all__ = ["focus_app_window", "format_date", "format_time", "register_desktop_tools"]

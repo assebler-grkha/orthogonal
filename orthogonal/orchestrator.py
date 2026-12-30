@@ -25,6 +25,7 @@ from orthogonal.router import decide_route, mentions_opencode
 from orthogonal.speech_capture import SPEECH_RMS
 from orthogonal.state import Phase, State
 from orthogonal.stt.base import SttProvider
+from orthogonal.tools.desktop import focus_app_window
 from orthogonal.tools.registry import ToolRegistry
 from orthogonal.tts.base import TtsProvider
 from orthogonal.tts.text import split_for_speech
@@ -220,6 +221,7 @@ class Orchestrator(ListeningMixin):
                     available,
                     self.call_tool,
                     self._reminders.schedule,
+                    focus_window=focus_app_window,
                 )
             return await chat_completion(provider, build_messages(text, history))
         return await self.bridge.fast_answer(text, history)

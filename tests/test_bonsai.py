@@ -273,24 +273,10 @@ def test_local_agent_handles_denied_and_unavailable_tools(monkeypatch: pytest.Mo
     assert "недоступен" in reply
 
 
-def test_local_agent_retries_plain_text_for_explicit_deskdive_request(
+def test_local_agent_preobserves_deskdive_view_request(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    responses = [
-        {"role": "assistant", "content": "Я могу посмотреть на экран."},
-        {
-            "role": "assistant",
-            "content": "",
-            "tool_calls": [
-                {
-                    "id": "call_1",
-                    "type": "function",
-                    "function": {"name": "desktop_observe", "arguments": "{}"},
-                }
-            ],
-        },
-        {"role": "assistant", "content": "На экране открыт редактор."},
-    ]
+    responses = [{"role": "assistant", "content": "На экране открыт редактор."}]
     seen_messages: list[list[dict[str, object]]] = []
     calls: list[tuple[str, dict[str, object]]] = []
 
@@ -317,7 +303,7 @@ def test_local_agent_retries_plain_text_for_explicit_deskdive_request(
     )
     assert calls == [("desktop_observe", {})]
     assert reply == "На экране открыт редактор."
-    assert any("Выполни это действие" in str(m.get("content")) for m in seen_messages[1])
+    assert any(m.get("tool_call_id") == "call_observe" for m in seen_messages[0])
 
 
 def test_local_agent_retries_program_ui_request_via_deskdive(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -330,7 +316,10 @@ def test_local_agent_retries_program_ui_request_via_deskdive(monkeypatch: pytest
                 {
                     "id": "call_1",
                     "type": "function",
-                    "function": {"name": "desktop_observe", "arguments": "{}"},
+                    "function": {
+                        "name": "desktop_act",
+                        "arguments": '{"action":"key","chord":["ctrl","tab"]}',
+                    },
                 }
             ],
         },
@@ -340,14 +329,17 @@ def test_local_agent_retries_program_ui_request_via_deskdive(monkeypatch: pytest
     calls: list[tuple[str, dict[str, object]]] = []
 
     async def fake_chat(
-        _provider: dict[str, object], messages: list[dict[str, object]], **_kwargs: object
+        _provider: dict[str, object], messages: list[dict[str, object]], **kwargs: object
     ) -> dict[str, object]:
         seen_messages.append(json.loads(json.dumps(messages, ensure_ascii=False)))
+        tools = kwargs.get("tools") or []
+        names = {item["function"]["name"] for item in tools if isinstance(item, dict)}
+        assert "clipboard_get" not in names
         return responses.pop(0)
 
     async def call_tool(name: str, args: dict[str, object]) -> str:
         calls.append((name, args))
-        return "Окно браузера"
+        return "Окно браузера" if name == "desktop_observe" else "Действие выполнено"
 
     monkeypatch.setattr("orthogonal.local_agent.chat_completion_message", fake_chat)
     reply = asyncio.run(
@@ -360,10 +352,13 @@ def test_local_agent_retries_program_ui_request_via_deskdive(monkeypatch: pytest
             lambda _seconds, _message: None,
         )
     )
-    assert calls == [("desktop_observe", {})]
+    assert calls == [
+        ("desktop_observe", {}),
+        ("desktop_act", {"action": "key", "chord": ["ctrl", "tab"]}),
+    ]
     assert reply == "Переключил вкладку."
     retry = str(seen_messages[1][-1].get("content"))
-    assert "DeskDive" in retry and "desktop_observe" in retry
+    assert "DeskDive" in retry and "desktop_act" in retry
 
 
 def test_local_agent_prompt_prefers_deskdive_for_programs() -> None:
@@ -411,7 +406,7 @@ def test_local_agent_skips_repeated_identical_tool_call(monkeypatch: pytest.Monk
             }
         ],
     }
-    responses = [call, call]
+    responses = [call, call, {"role": "assistant", "content": "На экране открыт редактор."}]
     calls = 0
 
     async def fake_chat(
@@ -428,7 +423,7 @@ def test_local_agent_skips_repeated_identical_tool_call(monkeypatch: pytest.Monk
     reply = asyncio.run(
         run_local_agent(
             {"id": "bonsai", "base_url": "http://127.0.0.1:8099/v1", "model": "x"},
-            "ДескДрайв, посмотри на экран",
+            "Расскажи новости",
             [],
             {"desktop_observe"},
             call_tool,
@@ -443,20 +438,7 @@ def test_local_agent_passes_deskdive_screenshot_to_model(monkeypatch: pytest.Mon
     from orthogonal.tools.registry import ToolResult
 
     image = "data:image/jpeg;base64,AAAA"
-    responses = [
-        {
-            "role": "assistant",
-            "content": "",
-            "tool_calls": [
-                {
-                    "id": "call_1",
-                    "type": "function",
-                    "function": {"name": "desktop_observe", "arguments": "{}"},
-                }
-            ],
-        },
-        {"role": "assistant", "content": "Вижу открытый GitHub в Chrome."},
-    ]
+    responses = [{"role": "assistant", "content": "Вижу открытый GitHub в Chrome."}]
     seen_messages: list[list[dict[str, object]]] = []
 
     async def fake_chat(
@@ -475,13 +457,13 @@ def test_local_agent_passes_deskdive_screenshot_to_model(monkeypatch: pytest.Mon
             {"id": "bonsai", "base_url": "http://127.0.0.1:8099/v1", "model": "x"},
             "Что открыто в браузере?",
             [],
-            {"desktop_observe"},
+            {"desktop_observe", "desktop_act"},
             call_tool,
             lambda _seconds, _message: None,
         )
     )
     assert reply == "Вижу открытый GitHub в Chrome."
-    parts = seen_messages[1][-1]["content"]
+    parts = seen_messages[0][-1]["content"]
     assert isinstance(parts, list)
     assert parts[1]["image_url"]["url"] == image
 
@@ -520,7 +502,7 @@ def test_local_agent_remaps_screenshot_when_user_asks_to_view_screen(
     reply = asyncio.run(
         run_local_agent(
             {"id": "bonsai", "base_url": "http://127.0.0.1:8099/v1", "model": "x"},
-            "Посмотри на экран и скажи, что открыто в браузере",
+            "Посмотри что там",
             [],
             {"screenshot", "desktop_observe"},
             call_tool,

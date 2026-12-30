@@ -11,6 +11,7 @@ from orthogonal.deskdive_tools import (
     compact_observation,
     deskdive_action_payload,
     observation_points,
+    observation_roi,
     register_deskdive_tools,
 )
 from orthogonal.errors import ToolError
@@ -78,6 +79,7 @@ def test_observation_points_normalizes_node_center_against_root() -> None:
     points = observation_points(text)
     assert points[1] == {"x": 0.5, "y": 0.5}
     assert points[2] == {"x": 0.45, "y": 0.45}
+    assert observation_roi(text) == {"x": 100, "y": 0, "width": 1000, "height": 500}
     assert deskdive_action_payload({"action": "click", "node": 2}, points) == {
         "action": {"click": {"target": {"point": {"x": 0.45, "y": 0.45}}, "button": "left", "count": 1}}
     }
@@ -123,9 +125,10 @@ async def test_register_deskdive_tools_observe_and_act() -> None:
 
     observed = await observe_spec.handler({})
     assert "Кнопка ОК" in observed
+    roi = {"x": 0, "y": 0, "width": 1000, "height": 1000}
     assert client.calls == [
-        ("desktop_observe", {"include_image": True, "max_size": [1280, 720]}),
         ("desktop_observe", {"include_image": False}),
+        ("desktop_observe", {"include_image": True, "max_size": [1280, 720], "roi": roi}),
     ]
 
     result = await act_spec.handler({"action": "click", "node": 3})
@@ -134,8 +137,11 @@ async def test_register_deskdive_tools_observe_and_act() -> None:
         "desktop_act",
         {"action": {"click": {"target": {"point": {"x": 0.2, "y": 0.25}}, "button": "left", "count": 1}}},
     )
-    assert client.calls[3] == ("desktop_observe", {"include_image": True, "max_size": [1280, 720]})
-    assert client.calls[4] == ("desktop_observe", {"include_image": False})
+    assert client.calls[3] == ("desktop_observe", {"include_image": False})
+    assert client.calls[4] == (
+        "desktop_observe",
+        {"include_image": True, "max_size": [1280, 720], "roi": roi},
+    )
 
 
 @pytest.mark.asyncio
@@ -155,6 +161,8 @@ async def test_register_deskdive_tools_auto_observes_when_stale() -> None:
     ]
     assert client.calls[0][1] == {"include_image": False}
     assert client.calls[1][1] == {"action": {"text": "Привет"}}
+    assert client.calls[2][1] == {"include_image": False}
+    assert client.calls[3][1]["include_image"] is True
 
 
 @pytest.mark.asyncio

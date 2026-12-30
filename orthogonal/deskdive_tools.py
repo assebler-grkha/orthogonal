@@ -56,6 +56,34 @@ def compact_observation(text: str, limit: int = 150) -> str:
     return json.dumps(result, ensure_ascii=False)
 
 
+def observation_roi(text: str) -> dict[str, int] | None:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    semantic = data.get("semantic") if isinstance(data, dict) else None
+    nodes = semantic.get("nodes") if isinstance(semantic, dict) else None
+    if not isinstance(nodes, list):
+        return None
+    for node in nodes:
+        if not isinstance(node, dict) or node.get("parent") is not None:
+            continue
+        bounds = node.get("bounds")
+        if not isinstance(bounds, dict):
+            continue
+        width = int(bounds.get("width", 0))
+        height = int(bounds.get("height", 0))
+        if width <= 0 or height <= 0:
+            continue
+        x = max(0, int(bounds.get("x", 0)))
+        y = max(0, int(bounds.get("y", 0)))
+        x1 = int(bounds.get("x", 0)) + width
+        y1 = int(bounds.get("y", 0)) + height
+        if x1 > x and y1 > y:
+            return {"x": x, "y": y, "width": x1 - x, "height": y1 - y}
+    return None
+
+
 def observation_points(text: str) -> dict[int, dict[str, float]]:
     try:
         data = json.loads(text)
@@ -182,13 +210,17 @@ class _DeskDiveTools:
         self._points: dict[int, dict[str, float]] = {}
 
     def observe_sync(self, include_image: bool = True) -> ToolResult:
-        images: tuple[str, ...] = ()
-        if include_image:
-            shot = self.client.call_tool("desktop_observe", {"include_image": True, "max_size": [1280, 720]})
-            images = tuple(getattr(shot, "images", ()))
         text = self.client.call_tool("desktop_observe", {"include_image": False})
         self._fresh = True
         self._points = observation_points(text)
+        images: tuple[str, ...] = ()
+        if include_image:
+            args: dict[str, Any] = {"include_image": True, "max_size": [1280, 720]}
+            roi = observation_roi(text)
+            if roi is not None:
+                args["roi"] = roi
+            shot = self.client.call_tool("desktop_observe", args)
+            images = tuple(getattr(shot, "images", ()))
         return ToolResult(compact_observation(text), images)
 
     def act_sync(self, args: dict[str, Any]) -> str:
@@ -275,5 +307,6 @@ __all__ = [
     "deskdive_action_payload",
     "find_deskdive",
     "observation_points",
+    "observation_roi",
     "register_deskdive_tools",
 ]
