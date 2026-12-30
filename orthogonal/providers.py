@@ -76,22 +76,109 @@ def chat_url(base_url: str) -> str:
     return f"{url}/chat/completions"
 
 
-def _extract_reply(data: Any) -> str:
+def _extract_message(data: Any) -> dict[str, Any]:
     try:
-        content = data["choices"][0]["message"]["content"]
+        message = data["choices"][0]["message"]
     except (KeyError, IndexError, TypeError) as err:
         raise ProviderError("Провайдер вернул неожиданный ответ") from err
+    if not isinstance(message, dict):
+        raise ProviderError("Провайдер вернул неожиданный ответ")
+    return message
+
+
+def message_text(message: dict[str, Any]) -> str:
+    content = message.get("content")
     if isinstance(content, list):
         content = "".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
     return str(content or "").strip()
 
 
-def _chat_sync(provider: dict[str, Any], messages: list[dict[str, str]], timeout: float) -> str:
+def _extract_reply(data: Any) -> str:
+    return message_text(_extract_message(data))
+
+
+def extract_tool_calls(message: dict[str, Any]) -> list[dict[str, Any]]:
+    raw = message.get("tool_calls")
+    if isinstance(raw, list):
+        calls = [item for item in raw if isinstance(item, dict)]
+        if calls:
+            return calls
+    content = message.get("content")
+    if not isinstance(content, str):
+        return []
+    calls = []
+    for match in re.finditer(r"<tool_call>\s*(.*?)\s*</tool_call>", content, re.DOTALL):
+        try:
+            payload = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(payload, dict):
+            continue
+        function = payload.get("function") if isinstance(payload.get("function"), dict) else payload
+        name = str(function.get("name") or payload.get("name") or "").strip()
+        if not name:
+            continue
+        arguments = function.get("arguments", function.get("parameters", {}))
+        encoded = arguments if isinstance(arguments, str) else json.dumps(arguments, ensure_ascii=False)
+        calls.append(
+            {
+                "id": f"call_{len(calls)}",
+                "type": "function",
+                "function": {"name": name, "arguments": encoded},
+            }
+        )
+    return calls
+
+
+def parse_tool_call(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    function = call.get("function") if isinstance(call.get("function"), dict) else call
+    name = str(function.get("name") or call.get("name") or "").strip()
+    raw_arguments = function.get("arguments", function.get("parameters", {}))
+    if isinstance(raw_arguments, str):
+        text = raw_arguments.strip()
+        if not text:
+            return name, {}
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            return name, {}
+        raw_arguments = parsed
+    if isinstance(raw_arguments, dict):
+        return name, raw_arguments
+    return name, {}
+
+
+def _is_bonsai(provider: dict[str, Any]) -> bool:
+    joined = " ".join(str(provider.get(key) or "") for key in ("id", "name", "model", "base_url")).lower()
+    return "bonsai" in joined
+
+
+def _chat_request(
+    provider: dict[str, Any],
+    messages: list[dict[str, Any]],
+    timeout: float,
+    tools: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     base_url = str(provider.get("base_url") or "").strip()
     model = str(provider.get("model") or "").strip()
     if not base_url or not model:
         raise ProviderError("У провайдера не указаны base_url или модель")
-    payload = {"model": model, "messages": messages, "stream": False}
+    payload: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
+        if _is_bonsai(provider):
+            payload.update(
+                {
+                    "temperature": 0.7,
+                    "top_p": 0.8,
+                    "top_k": 20,
+                    "min_p": 0.0,
+                    "presence_penalty": 1.5,
+                    "repeat_penalty": 1.0,
+                    "chat_template_kwargs": {"enable_thinking": False},
+                }
+            )
     headers = {"Content-Type": "application/json"}
     api_key = str(provider.get("api_key") or "").strip()
     if api_key:
@@ -116,7 +203,12 @@ def _chat_sync(provider: dict[str, Any], messages: list[dict[str, str]], timeout
         raise ProviderError(f"Провайдер недоступен: {err}") from err
     except ValueError as err:
         raise ProviderError("Провайдер вернул не JSON") from err
-    reply = _extract_reply(data)
+    return _extract_message(data)
+
+
+def _chat_sync(provider: dict[str, Any], messages: list[dict[str, Any]], timeout: float) -> str:
+    message = _chat_request(provider, messages, timeout)
+    reply = message_text(message)
     if not reply:
         raise ProviderError("Провайдер вернул пустой ответ")
     return reply
@@ -124,10 +216,19 @@ def _chat_sync(provider: dict[str, Any], messages: list[dict[str, str]], timeout
 
 async def chat_completion(
     provider: dict[str, Any],
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     timeout: float = 60.0,
 ) -> str:
     return await asyncio.to_thread(_chat_sync, provider, messages, timeout)
+
+
+async def chat_completion_message(
+    provider: dict[str, Any],
+    messages: list[dict[str, Any]],
+    timeout: float = 60.0,
+    tools: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    return await asyncio.to_thread(_chat_request, provider, messages, timeout, tools)
 
 
 __all__ = [
@@ -135,8 +236,12 @@ __all__ = [
     "build_messages",
     "build_progress_messages",
     "chat_completion",
+    "chat_completion_message",
     "chat_url",
     "clean_progress_phrase",
+    "extract_tool_calls",
     "find_provider",
+    "message_text",
+    "parse_tool_call",
     "progress_prompt",
 ]

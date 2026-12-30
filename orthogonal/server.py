@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from orthogonal import __version__
+from orthogonal.bonsai import BonsaiServer
 from orthogonal.bridge import RpcBridge
 from orthogonal.config import Settings, default_config_path, save_settings, update_settings
 from orthogonal.errors import ToolDenied, ToolError
@@ -50,6 +51,7 @@ class OrthogonalServer:
         self._wake_detector: OrthogonalWakeWordDetector | None = None
         self._wake_running = False
         self._warm_task: asyncio.Task[None] | None = None
+        self._bonsai = BonsaiServer()
         self._state_notifications = StateNotifications(notifier) if notifier is not None else None
         self.tools = tools if tools is not None else ToolRegistry()
         if not self.tools.list():
@@ -115,6 +117,7 @@ class OrthogonalServer:
                 log.warning("Pill settings update failed: %s", err)
         if self._loop is not None and self._loop.is_running():
             self._loop.create_task(self._refresh_wake())
+            self._loop.create_task(self._refresh_bonsai())
         return new_settings
 
     async def _set_settings(self, params: JSON) -> JSON:
@@ -200,11 +203,26 @@ class OrthogonalServer:
             self._ensure_settings_server()
         except OSError as err:
             log.warning("Settings server not started on 17633: %s", err)
+        await self._refresh_bonsai()
         await self.peer.notify("ready", ready_params())
         await self._refresh_wake()
         warmup = getattr(self.orchestrator.tts, "warmup", None)
         if callable(warmup) and self.settings.speak:
             self._warm_task = asyncio.create_task(warmup())
+
+    def _bonsai_enabled(self) -> bool:
+        if self.settings.active_provider == "bonsai":
+            return True
+        return any(str(provider.get("id") or "") == "bonsai" for provider in self.settings.providers)
+
+    async def _refresh_bonsai(self) -> None:
+        if not self._bonsai_enabled():
+            await asyncio.to_thread(self._bonsai.stop)
+            return
+        try:
+            await asyncio.to_thread(self._bonsai.ensure_running)
+        except Exception as err:  # noqa: BLE001 - local model is optional
+            log.warning("Bonsai server unavailable: %s", err)
 
     async def _refresh_wake(self) -> None:
         if not self.settings.wake_enabled:
@@ -287,6 +305,7 @@ class OrthogonalServer:
         if listener is not None:
             listener.stop()
         await self.orchestrator.shutdown()
+        await asyncio.to_thread(self._bonsai.stop)
         close = getattr(self._notifier, "close", None)
         if callable(close):
             close()

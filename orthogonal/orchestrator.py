@@ -17,6 +17,7 @@ from orthogonal.fast_actions import FastAction, parse_fast_action
 from orthogonal.listening import ListeningMixin
 from orthogonal.memory import ConversationMemory
 from orthogonal.progress import ProgressContext, await_with_progress
+from orthogonal.local_agent import run_local_agent
 from orthogonal.providers import build_messages, chat_completion, find_provider
 from orthogonal.reminders import ReminderManager, announce_reminder
 from orthogonal.router import decide_route, mentions_opencode
@@ -198,6 +199,16 @@ class Orchestrator(ListeningMixin):
             else None
         )
         if provider is not None:
+            if str(provider.get("id") or "") == "bonsai":
+                available = {str(item.get("name") or "") for item in self.tools.list()}
+                return await run_local_agent(
+                    provider,
+                    text,
+                    history,
+                    available,
+                    self.call_tool,
+                    self._reminders.schedule,
+                )
             return await chat_completion(provider, build_messages(text, history))
         return await self.bridge.fast_answer(text, history)
 
