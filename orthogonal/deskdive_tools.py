@@ -10,12 +10,12 @@ from typing import Any
 
 from orthogonal.deskdive import DeskDiveClient, find_deskdive
 from orthogonal.errors import ToolError
-from orthogonal.tools.registry import ToolRegistry, ToolSpec
+from orthogonal.tools.registry import ToolRegistry, ToolResult, ToolSpec
 
 log = logging.getLogger(__name__)
 
 
-def compact_observation(text: str, limit: int = 80) -> str:
+def compact_observation(text: str, limit: int = 150) -> str:
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
@@ -181,11 +181,15 @@ class _DeskDiveTools:
         self._fresh = False
         self._points: dict[int, dict[str, float]] = {}
 
-    def observe_sync(self) -> str:
+    def observe_sync(self, include_image: bool = True) -> ToolResult:
+        images: tuple[str, ...] = ()
+        if include_image:
+            shot = self.client.call_tool("desktop_observe", {"include_image": True, "max_size": [1280, 720]})
+            images = tuple(getattr(shot, "images", ()))
         text = self.client.call_tool("desktop_observe", {"include_image": False})
         self._fresh = True
         self._points = observation_points(text)
-        return compact_observation(text)
+        return ToolResult(compact_observation(text), images)
 
     def act_sync(self, args: dict[str, Any]) -> str:
         if not self._fresh:
@@ -214,7 +218,8 @@ class _DeskDiveTools:
             observation = self.observe_sync()
         except ToolError as err:
             observation = f"Не удалось обновить экран: {err}"
-        return f"Результат: {result[:800]}\nЭкран: {observation}"
+        images = getattr(observation, "images", ())
+        return ToolResult(f"Результат: {result[:800]}\nЭкран: {observation}", tuple(images))
 
 
 def _deskdive_risk(args: dict[str, Any]) -> str:

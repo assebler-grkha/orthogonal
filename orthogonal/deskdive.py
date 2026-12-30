@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from orthogonal.errors import ToolError
+from orthogonal.tools.registry import ToolResult
 
 log = logging.getLogger(__name__)
 
@@ -153,21 +154,26 @@ class DeskDiveClient:
             self._ensure_started()
             result = self._request("tools/call", {"name": name, "arguments": arguments or {}})
             content = result.get("content")
-            texts = [
-                str(item.get("text") or "")
-                for item in content or []
-                if isinstance(item, dict) and item.get("type") == "text"
-            ]
+            texts: list[str] = []
+            images: list[str] = []
+            for item in content or []:
+                if not isinstance(item, dict):
+                    continue
+                if item.get("type") == "text":
+                    texts.append(str(item.get("text") or ""))
+                elif item.get("type") == "image" and item.get("data"):
+                    mime = str(item.get("mimeType") or "image/jpeg")
+                    images.append(f"data:{mime};base64,{item['data']}")
             text = "\n".join(part for part in texts if part.strip())
             if result.get("isError"):
                 detail = text or json.dumps(result.get("structuredContent") or {}, ensure_ascii=False)
                 raise ToolError(f"DeskDive: {detail[:600]}")
             if text:
-                return text
+                return ToolResult(text, tuple(images))
             structured = result.get("structuredContent")
             if structured:
-                return json.dumps(structured, ensure_ascii=False)
-            return "Готово"
+                return ToolResult(json.dumps(structured, ensure_ascii=False), tuple(images))
+            return ToolResult("Готово", tuple(images))
 
     def _shutdown_locked(self) -> None:
         proc = self._proc

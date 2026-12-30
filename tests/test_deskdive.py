@@ -14,7 +14,7 @@ from orthogonal.deskdive_tools import (
     register_deskdive_tools,
 )
 from orthogonal.errors import ToolError
-from orthogonal.tools.registry import ToolRegistry
+from orthogonal.tools.registry import ToolRegistry, ToolResult
 
 
 class FakeClient:
@@ -123,15 +123,19 @@ async def test_register_deskdive_tools_observe_and_act() -> None:
 
     observed = await observe_spec.handler({})
     assert "Кнопка ОК" in observed
-    assert client.calls == [("desktop_observe", {"include_image": False})]
+    assert client.calls == [
+        ("desktop_observe", {"include_image": True, "max_size": [1280, 720]}),
+        ("desktop_observe", {"include_image": False}),
+    ]
 
     result = await act_spec.handler({"action": "click", "node": 3})
     assert "executed" in result
-    assert client.calls[1] == (
+    assert client.calls[2] == (
         "desktop_act",
         {"action": {"click": {"target": {"point": {"x": 0.2, "y": 0.25}}, "button": "left", "count": 1}}},
     )
-    assert client.calls[2] == ("desktop_observe", {"include_image": False})
+    assert client.calls[3] == ("desktop_observe", {"include_image": True, "max_size": [1280, 720]})
+    assert client.calls[4] == ("desktop_observe", {"include_image": False})
 
 
 @pytest.mark.asyncio
@@ -147,7 +151,9 @@ async def test_register_deskdive_tools_auto_observes_when_stale() -> None:
         "desktop_observe",
         "desktop_act",
         "desktop_observe",
+        "desktop_observe",
     ]
+    assert client.calls[0][1] == {"include_image": False}
     assert client.calls[1][1] == {"action": {"text": "Привет"}}
 
 
@@ -219,6 +225,25 @@ async def test_deskdive_confirmation_only_for_typing_and_keys() -> None:
     await registry.call("desktop_act", {"action": "type", "text": "Привет"}, confirm=confirm)
     assert len(confirmations) == 1
     assert confirmations[0][1]["action"] == "type"
+
+
+@pytest.mark.asyncio
+async def test_deskdive_observe_forwards_screenshot_image() -> None:
+    image = "data:image/jpeg;base64,AAAA"
+
+    class ImageClient(FakeClient):
+        def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> str:
+            self.calls.append((name, dict(arguments or {})))
+            if name == "desktop_observe" and (arguments or {}).get("include_image"):
+                return ToolResult("shot metadata", (image,))
+            return self.observation
+
+    registry = ToolRegistry()
+    register_deskdive_tools(registry, ImageClient())  # type: ignore[arg-type]
+    result = await registry.call("desktop_observe", {})
+    assert isinstance(result, ToolResult)
+    assert result.images == (image,)
+    assert "Окно" in result
 
 
 def test_find_deskdive_uses_env_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

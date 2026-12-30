@@ -12,6 +12,17 @@ ToolHandler = Callable[[dict[str, Any]], Awaitable[str]]
 ConfirmCallback = Callable[["ToolSpec", dict[str, Any]], Awaitable[bool]]
 
 
+class ToolResult(str):
+    """String tool output that can also carry screenshot data URLs."""
+
+    images: tuple[str, ...]
+
+    def __new__(cls, text: str, images: tuple[str, ...] = ()) -> "ToolResult":
+        obj = super().__new__(cls, text)
+        obj.images = images
+        return obj
+
+
 RiskFn = Callable[[dict[str, Any]], str]
 
 

@@ -439,6 +439,98 @@ def test_local_agent_skips_repeated_identical_tool_call(monkeypatch: pytest.Monk
     assert reply == "На экране открыт редактор."
 
 
+def test_local_agent_passes_deskdive_screenshot_to_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    from orthogonal.tools.registry import ToolResult
+
+    image = "data:image/jpeg;base64,AAAA"
+    responses = [
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "desktop_observe", "arguments": "{}"},
+                }
+            ],
+        },
+        {"role": "assistant", "content": "Вижу открытый GitHub в Chrome."},
+    ]
+    seen_messages: list[list[dict[str, object]]] = []
+
+    async def fake_chat(
+        _provider: dict[str, object], messages: list[dict[str, object]], **_kwargs: object
+    ) -> dict[str, object]:
+        seen_messages.append(json.loads(json.dumps(messages, ensure_ascii=False)))
+        return responses.pop(0)
+
+    async def call_tool(name: str, args: dict[str, object]) -> str:
+        assert (name, args) == ("desktop_observe", {})
+        return ToolResult("Окно chrome.exe", (image,))
+
+    monkeypatch.setattr("orthogonal.local_agent.chat_completion_message", fake_chat)
+    reply = asyncio.run(
+        run_local_agent(
+            {"id": "bonsai", "base_url": "http://127.0.0.1:8099/v1", "model": "x"},
+            "Что открыто в браузере?",
+            [],
+            {"desktop_observe"},
+            call_tool,
+            lambda _seconds, _message: None,
+        )
+    )
+    assert reply == "Вижу открытый GitHub в Chrome."
+    parts = seen_messages[1][-1]["content"]
+    assert isinstance(parts, list)
+    assert parts[1]["image_url"]["url"] == image
+
+
+def test_local_agent_remaps_screenshot_when_user_asks_to_view_screen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from orthogonal.tools.registry import ToolResult
+
+    responses = [
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "screenshot", "arguments": "{}"},
+                }
+            ],
+        },
+        {"role": "assistant", "content": "Вижу GitHub."},
+    ]
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    async def fake_chat(
+        _provider: dict[str, object], _messages: list[dict[str, object]], **_kwargs: object
+    ) -> dict[str, object]:
+        return responses.pop(0)
+
+    async def call_tool(name: str, args: dict[str, object]) -> str:
+        calls.append((name, args))
+        return ToolResult("Окно chrome.exe", ("data:image/jpeg;base64,AAAA",))
+
+    monkeypatch.setattr("orthogonal.local_agent.chat_completion_message", fake_chat)
+    reply = asyncio.run(
+        run_local_agent(
+            {"id": "bonsai", "base_url": "http://127.0.0.1:8099/v1", "model": "x"},
+            "Посмотри на экран и скажи, что открыто в браузере",
+            [],
+            {"screenshot", "desktop_observe"},
+            call_tool,
+            lambda _seconds, _message: None,
+        )
+    )
+    assert calls == [("desktop_observe", {})]
+    assert reply == "Вижу GitHub."
+
+
 def test_bonsai_server_reuses_running_service_and_stops_own_process(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

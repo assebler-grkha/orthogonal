@@ -31,13 +31,22 @@ LOCAL_AGENT_SYSTEM_PROMPT = (
     "текстовый ответ и не общие инструменты. Общие инструменты (open_app, open_url, media_key, window_control, "
     "type_text, timer, web_search и т.п.) используй только для простых системных команд, запуска/открытия "
     "или когда DeskDive явно не подходит. Если просят просто посмотреть/рассказать, что на экране — вызови "
-    "desktop_observe и ответь по его результату. Не повторяй один и тот же вызов инструмента. Если просят "
+    "desktop_observe и ответь по его результату. desktop_observe также возвращает скриншот экрана: используй "
+    "его, особенно если активное окно (например, Chrome) не отдаёт текстовое дерево элементов — не говори, что "
+    "не видишь окно, сначала посмотри на скриншот; если нужная программа видна, но не активна — переключись на "
+    "неё и снова вызови desktop_observe. Никогда не используй screenshot, чтобы посмотреть экран, окно, браузер "
+    "или программу: screenshot только сохраняет файл по явной просьбе «сделай/сохрани скриншот», а для просмотра "
+    "всегда нужен desktop_observe. Не повторяй один и тот же вызов инструмента. Если просят "
     "перечислить инструменты — перечисли доступные, но если просят действие — выполни его вызовом. Никогда "
     "не выдумывай время, дату, погоду и результаты — для них вызывай инструмент. После выполнения инструмента "
     "кратко по-русски сообщи результат. Отвечай 1–2 предложениями."
 )
 
 _LIST_TOOLS_RE = re.compile(r"(?i)(какие|список|перечисли|что ты умеешь|что умеешь).*(инструмент|тул|умеешь)")
+_OBSERVE_REQUEST_RE = re.compile(
+    r"(?i)(посмотри|посмотреть|покажи\s+экран|увидеть\s+экран|прочитай.*экран|"
+    r"(что|какие|какое|какая|что\s+там).*(открыто|видно|на\s+экране|в\s+браузере|в\s+окне|в\s+программе))"
+)
 _TOOL_REQUEST_RE = re.compile(
     r"(?i)(deskdive|деск\s*драйв|нажми|кликни|тапни|открой|закрой|сверни|разверни|переключи|"
     r"посмотри на экран|покажи экран|сделай скриншот|скриншот|напиши|введи|вставь|напечатай|"
@@ -90,7 +99,8 @@ async def _run_tool(
     if name not in available:
         return f"Ошибка: инструмент {name} недоступен."
     try:
-        return str(await call_tool(name, args))
+        result = await call_tool(name, args)
+        return result if isinstance(result, str) else str(result)
     except ToolDenied:
         return "Пользователь отменил действие."
     except ToolError as err:
@@ -143,6 +153,9 @@ async def run_local_agent(
         repeated = 0
         for call in calls:
             name, args = parse_tool_call(call)
+            if name == "screenshot" and "desktop_observe" in available and _OBSERVE_REQUEST_RE.search(text):
+                log.info("Local agent remapped screenshot to desktop_observe for a screen-view request")
+                name, args = "desktop_observe", {}
             signature = (name, json.dumps(args, ensure_ascii=False, sort_keys=True))
             call_id = str(call.get("id") or name)
             if signature in executed:
@@ -165,9 +178,16 @@ async def run_local_agent(
                 {
                     "role": "tool",
                     "tool_call_id": call_id,
-                    "content": last_result,
+                    "content": str(last_result),
                 }
             )
+            images = getattr(last_result, "images", ())
+            if images:
+                parts: list[dict[str, Any]] = [
+                    {"type": "text", "text": "Скриншот экрана от DeskDive (последнее наблюдение):"}
+                ]
+                parts.extend({"type": "image_url", "image_url": {"url": url}} for url in images)
+                messages.append({"role": "user", "content": parts})
         if repeated == len(calls) and last_result:
             return last_result
     return last_result or "Не получилось выполнить действие."
