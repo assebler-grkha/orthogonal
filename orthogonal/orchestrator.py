@@ -151,6 +151,7 @@ class Orchestrator(ListeningMixin):
                 raise RuntimeError("Модель вернула пустой ответ")
             if self.state.turn_id != turn:
                 return
+            log.info("Orto reply (%s): %s", route, reply_text[:500])
             self.state.reply_text = reply_text
             self.state.partial = reply_text
             self.memory.add("user", text)
@@ -172,6 +173,7 @@ class Orchestrator(ListeningMixin):
             await self._emit()
             raise
         except Exception as err:  # noqa: BLE001 - surface any pipeline error to UI
+            log.warning("Turn failed: %s", err)
             self.state.set_phase(Phase.ERROR)
             self.state.error = str(err) or "Неизвестная ошибка"
             await self._emit()
@@ -335,6 +337,7 @@ class Orchestrator(ListeningMixin):
             await self._emit()
             return {"ok": True, "text": "", "route": ""}
         self.state.user_text = text.strip()
+        log.info("Voice query: %s", text.strip()[:500])
         result = await self.ask(text, "auto", resume_listening=True)
         result["text"] = text.strip()
         return result

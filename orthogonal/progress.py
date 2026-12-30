@@ -39,7 +39,7 @@ async def _generate(text: str, ctx: ProgressContext) -> str:
     )
     try:
         if provider is not None:
-            raw = await chat_completion(provider, build_progress_messages(text), timeout=15.0)
+            raw = await chat_completion(provider, build_progress_messages(text), timeout=15.0, max_tokens=48)
         else:
             raw = await ctx.bridge.fast_answer(progress_prompt(text), [])
     except Exception as err:  # noqa: BLE001 - progress is best-effort
@@ -51,6 +51,7 @@ async def _generate(text: str, ctx: ProgressContext) -> str:
 async def _speak(phrase: str, turn: int, ctx: ProgressContext) -> None:
     if ctx.state.turn_id != turn:
         return
+    log.info("Progress phrase: %s", phrase)
     ctx.state.partial = phrase
     ctx.state.set_phase(Phase.SPEAKING)
     await ctx.emit()
@@ -81,7 +82,9 @@ async def await_with_progress(
                 log.debug("Progress task failed: %s", err)
                 phrase = ""
             if phrase and not work.done() and ctx.state.turn_id == turn:
-                await _speak(phrase, turn, ctx)
+                await asyncio.wait({work}, timeout=0.5)
+                if not work.done():
+                    await _speak(phrase, turn, ctx)
         return await work
     finally:
         if not progress.done():

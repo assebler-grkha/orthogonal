@@ -158,6 +158,7 @@ def _chat_request(
     messages: list[dict[str, Any]],
     timeout: float,
     tools: list[dict[str, Any]] | None = None,
+    max_tokens: int | None = None,
 ) -> dict[str, Any]:
     base_url = str(provider.get("base_url") or "").strip()
     model = str(provider.get("model") or "").strip()
@@ -167,18 +168,21 @@ def _chat_request(
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
-        if _is_bonsai(provider):
-            payload.update(
-                {
-                    "temperature": 0.7,
-                    "top_p": 0.8,
-                    "top_k": 20,
-                    "min_p": 0.0,
-                    "presence_penalty": 1.5,
-                    "repeat_penalty": 1.0,
-                    "chat_template_kwargs": {"enable_thinking": False},
-                }
-            )
+    if _is_bonsai(provider):
+        payload.update(
+            {
+                "temperature": 0.7,
+                "top_p": 0.8,
+                "top_k": 20,
+                "min_p": 0.0,
+                "presence_penalty": 1.5,
+                "repeat_penalty": 1.0,
+                "chat_template_kwargs": {"enable_thinking": False},
+                "max_tokens": 512,
+            }
+        )
+    if max_tokens is not None:
+        payload["max_tokens"] = max_tokens
     headers = {"Content-Type": "application/json"}
     api_key = str(provider.get("api_key") or "").strip()
     if api_key:
@@ -206,8 +210,13 @@ def _chat_request(
     return _extract_message(data)
 
 
-def _chat_sync(provider: dict[str, Any], messages: list[dict[str, Any]], timeout: float) -> str:
-    message = _chat_request(provider, messages, timeout)
+def _chat_sync(
+    provider: dict[str, Any],
+    messages: list[dict[str, Any]],
+    timeout: float,
+    max_tokens: int | None = None,
+) -> str:
+    message = _chat_request(provider, messages, timeout, max_tokens=max_tokens)
     reply = message_text(message)
     if not reply:
         raise ProviderError("Провайдер вернул пустой ответ")
@@ -218,8 +227,9 @@ async def chat_completion(
     provider: dict[str, Any],
     messages: list[dict[str, Any]],
     timeout: float = 60.0,
+    max_tokens: int | None = None,
 ) -> str:
-    return await asyncio.to_thread(_chat_sync, provider, messages, timeout)
+    return await asyncio.to_thread(_chat_sync, provider, messages, timeout, max_tokens)
 
 
 async def chat_completion_message(
@@ -227,8 +237,9 @@ async def chat_completion_message(
     messages: list[dict[str, Any]],
     timeout: float = 60.0,
     tools: list[dict[str, Any]] | None = None,
+    max_tokens: int | None = None,
 ) -> dict[str, Any]:
-    return await asyncio.to_thread(_chat_request, provider, messages, timeout, tools)
+    return await asyncio.to_thread(_chat_request, provider, messages, timeout, tools, max_tokens)
 
 
 __all__ = [

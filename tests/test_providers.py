@@ -83,3 +83,38 @@ async def test_chat_completion_posts_openai_compatible_request(monkeypatch) -> N
     assert seen["headers"]["Authorization"] == "Bearer secret"
     assert seen["body"]["model"] == "model-x"
     assert seen["timeout"] == 5.0
+
+
+@pytest.mark.asyncio
+async def test_bonsai_non_tool_request_disables_thinking_and_caps_tokens(monkeypatch) -> None:
+    seen: dict = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self) -> bytes:
+            return json.dumps({"choices": [{"message": {"content": "Готово"}}]}).encode("utf-8")
+
+    def fake_urlopen(request, timeout):
+        seen["body"] = json.loads(request.data.decode("utf-8"))
+        return FakeResponse()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    provider = {
+        "id": "bonsai",
+        "name": "Ternary Bonsai 2B",
+        "base_url": "http://127.0.0.1:8099/v1",
+        "api_key": "",
+        "model": "ternary-bonsai-2-2b",
+    }
+    await chat_completion(provider, [{"role": "user", "content": "привет"}], timeout=5.0, max_tokens=48)
+    body = seen["body"]
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}
+    assert body["max_tokens"] == 48
+    assert body["presence_penalty"] == 1.5
+    await chat_completion(provider, [{"role": "user", "content": "привет"}], timeout=5.0)
+    assert seen["body"]["max_tokens"] == 512
