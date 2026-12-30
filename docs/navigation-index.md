@@ -45,7 +45,7 @@
 - `docs/wakeword-recording.md` — как владельцу записать свои примеры «Орто» для дообучения.
 - `docs/architecture/protocol.md` — JSON-RPC методы `get_state`, `ask`, `start_listening`, `stop_listening`, `cancel`, `confirm_response`, `tool.call`, `settings.open`, `shutdown`, `ping`; обратные `opencode.fast_answer`, `opencode.action`, `ui.confirm`; уведомления `ready`, `state.changed`.
 - `Settings` (`orthogonal/config.py`) — единственный источник настроек; поля: `mode`, `wake_word`, `wake_enabled`, `hotkey`, `hex_path`, `speak`, `notify`, `tts_provider`, `tts_voice`, `tts_rate`, `piper_path`, `piper_model`, `silero_model`, `silero_voice`, `confirm_mode`, `pill_animation`, `active_provider`, `providers`, `conversation_limit`, `log_level`.
-- `ToolSpec.risk`: `safe` | `dangerous`, политика `confirm_mode`: `all` | `dangerous` | `never`.
+- `ToolSpec.risk` / `risk_fn`: `safe` | `dangerous` (динамическая оценка по аргументам через `effective_risk`), политика `confirm_mode`: `all` | `dangerous` | `never`; `desktop_act` подтверждается только для `type`/`key`.
 
 ## Рекомендации для агентов
 

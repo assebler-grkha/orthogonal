@@ -217,6 +217,11 @@ class _DeskDiveTools:
         return f"Результат: {result[:800]}\nЭкран: {observation}"
 
 
+def _deskdive_risk(args: dict[str, Any]) -> str:
+    action = str(args.get("action") or "").strip().lower()
+    return "dangerous" if action in ("type", "key") else "safe"
+
+
 def register_deskdive_tools(
     registry: ToolRegistry,
     client: DeskDiveClient | None = None,
@@ -253,6 +258,7 @@ def register_deskdive_tools(
             ),
             risk="dangerous",
             handler=act,
+            risk_fn=_deskdive_risk,
         )
     )
     return client

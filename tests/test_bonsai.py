@@ -320,6 +320,59 @@ def test_local_agent_retries_plain_text_for_explicit_deskdive_request(
     assert any("Выполни это действие" in str(m.get("content")) for m in seen_messages[1])
 
 
+def test_local_agent_retries_program_ui_request_via_deskdive(monkeypatch: pytest.MonkeyPatch) -> None:
+    responses = [
+        {"role": "assistant", "content": "Открой вкладку вручную."},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "desktop_observe", "arguments": "{}"},
+                }
+            ],
+        },
+        {"role": "assistant", "content": "Переключил вкладку."},
+    ]
+    seen_messages: list[list[dict[str, object]]] = []
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    async def fake_chat(
+        _provider: dict[str, object], messages: list[dict[str, object]], **_kwargs: object
+    ) -> dict[str, object]:
+        seen_messages.append(json.loads(json.dumps(messages, ensure_ascii=False)))
+        return responses.pop(0)
+
+    async def call_tool(name: str, args: dict[str, object]) -> str:
+        calls.append((name, args))
+        return "Окно браузера"
+
+    monkeypatch.setattr("orthogonal.local_agent.chat_completion_message", fake_chat)
+    reply = asyncio.run(
+        run_local_agent(
+            {"id": "bonsai", "base_url": "http://127.0.0.1:8099/v1", "model": "x"},
+            "Переключи вкладку в браузере",
+            [],
+            {"desktop_observe", "desktop_act"},
+            call_tool,
+            lambda _seconds, _message: None,
+        )
+    )
+    assert calls == [("desktop_observe", {})]
+    assert reply == "Переключил вкладку."
+    retry = str(seen_messages[1][-1].get("content"))
+    assert "DeskDive" in retry and "desktop_observe" in retry
+
+
+def test_local_agent_prompt_prefers_deskdive_for_programs() -> None:
+    from orthogonal.local_agent import LOCAL_AGENT_SYSTEM_PROMPT
+
+    assert "конкретной программой" in LOCAL_AGENT_SYSTEM_PROMPT
+    assert "всегда задача DeskDive" in LOCAL_AGENT_SYSTEM_PROMPT
+
+
 def test_local_agent_does_not_retry_tool_listing(monkeypatch: pytest.MonkeyPatch) -> None:
     responses = [{"role": "assistant", "content": "Доступны desktop_observe и desktop_act."}]
     calls = 0

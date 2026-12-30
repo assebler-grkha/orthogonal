@@ -116,6 +116,10 @@ async def test_register_deskdive_tools_observe_and_act() -> None:
     assert observe_spec is not None and act_spec is not None
     assert observe_spec.risk == "safe"
     assert act_spec.risk == "dangerous"
+    assert act_spec.effective_risk({"action": "click"}) == "safe"
+    assert act_spec.effective_risk({"action": "scroll"}) == "safe"
+    assert act_spec.effective_risk({"action": "type", "text": "x"}) == "dangerous"
+    assert act_spec.effective_risk({"action": "key", "chord": ["ctrl", "c"]}) == "dangerous"
 
     observed = await observe_spec.handler({})
     assert "Кнопка ОК" in observed
@@ -197,6 +201,24 @@ async def test_deskdive_act_with_node_fails_clearly_when_no_elements_visible() -
     with pytest.raises(ToolError, match="не видит элементы интерфейса"):
         await act_spec.handler({"action": "click", "node": 1})
     assert [call[0] for call in client.calls] == ["desktop_observe"]
+
+
+@pytest.mark.asyncio
+async def test_deskdive_confirmation_only_for_typing_and_keys() -> None:
+    client = FakeClient()
+    registry = ToolRegistry()
+    register_deskdive_tools(registry, client)  # type: ignore[arg-type]
+    confirmations: list[tuple[str, dict[str, object]]] = []
+
+    async def confirm(spec: object, args: dict[str, object]) -> bool:
+        confirmations.append((getattr(spec, "name", ""), args))
+        return True
+
+    await registry.call("desktop_act", {"action": "click", "node": 3}, confirm=confirm)
+    assert confirmations == []
+    await registry.call("desktop_act", {"action": "type", "text": "Привет"}, confirm=confirm)
+    assert len(confirmations) == 1
+    assert confirmations[0][1]["action"] == "type"
 
 
 def test_find_deskdive_uses_env_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

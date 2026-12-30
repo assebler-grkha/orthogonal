@@ -269,7 +269,7 @@ class Orchestrator(ListeningMixin):
 
     async def _watch_barge_in(self, capture: Any, barge_event: asyncio.Event) -> None:
         while not barge_event.is_set() and self.state.phase == Phase.SPEAKING.value:
-            capture.set_speech_rms(SPEECH_RMS + 0.02 * output_level())
+            capture.set_speech_rms(SPEECH_RMS + 0.09 * output_level())
             seen, _last_loud = capture.activity()
             if seen:
                 log.info("Barge-in detected during speech; stopping TTS")
@@ -377,7 +377,7 @@ class Orchestrator(ListeningMixin):
                     f"Подтвердить действие {spec.name}?",
                     spec.name,
                     payload,
-                    spec.risk,
+                    spec.effective_risk(payload),
                 )
             finally:
                 self.state.permission = ""

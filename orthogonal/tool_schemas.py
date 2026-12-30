@@ -65,12 +65,12 @@ _SCHEMAS = [
     _function("web_search", "Найти информацию в интернете.", {"query": {"type": "string"}}, ["query"]),
     _function(
         "desktop_observe",
-        "Посмотреть текущий экран через DeskDive и получить id элементов интерфейса. Вызывай перед desktop_act.",
+        "Посмотреть экран и активную программу через DeskDive, получить id элементов интерфейса. Вызывай перед работой с любой программой и перед desktop_act.",
         {},
     ),
     _function(
         "desktop_act",
-        "Выполнить действие на экране через DeskDive. Перед действием нужен desktop_observe; node бери только из его результата.",
+        "Выполнить действие в интерфейсе конкретной программы через DeskDive: click, move, type, key, scroll, inspect, wait. Сначала desktop_observe; node бери только из его результата.",
         {
             "action": {
                 "type": "string",

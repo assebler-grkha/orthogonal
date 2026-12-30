@@ -12,12 +12,19 @@ ToolHandler = Callable[[dict[str, Any]], Awaitable[str]]
 ConfirmCallback = Callable[["ToolSpec", dict[str, Any]], Awaitable[bool]]
 
 
+RiskFn = Callable[[dict[str, Any]], str]
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     name: str
     description: str
     risk: str  # "safe" | "dangerous"
     handler: ToolHandler
+    risk_fn: RiskFn | None = None
+
+    def effective_risk(self, args: dict[str, Any]) -> str:
+        return self.risk_fn(args) if self.risk_fn is not None else self.risk
 
     def meta(self) -> dict[str, str]:
         return {"name": self.name, "description": self.description, "risk": self.risk}
@@ -50,7 +57,8 @@ class ToolRegistry:
     ) -> str:
         spec = self.get(name)
         payload = args or {}
-        needs_confirm = confirm_mode == "all" or (confirm_mode == "dangerous" and spec.risk == "dangerous")
+        risk = spec.effective_risk(payload)
+        needs_confirm = confirm_mode == "all" or (confirm_mode == "dangerous" and risk == "dangerous")
         if needs_confirm:
             if confirm is None:
                 raise ToolDenied(f"Требуется подтверждение для {spec.name}")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from pathlib import Path
 
@@ -492,6 +493,29 @@ async def test_barge_in_stops_tts_and_keeps_microphone_capture() -> None:
     assert 0.35 in captures[0].trim_keep
     await orch.cancel()
     assert captures[0].stopped >= 1
+
+
+@pytest.mark.asyncio
+async def test_barge_in_threshold_accounts_for_loud_tts_echo(monkeypatch: pytest.MonkeyPatch) -> None:
+    capture = FakeCapture()
+    orch = Orchestrator(
+        Settings(speak=True),
+        FakeStt(),
+        FakeTts(),
+        FakeBridge(),
+        auto_listen=True,
+        capture_factory=lambda: capture,
+    )
+    orch.state.phase = "speaking"
+    monkeypatch.setattr("orthogonal.orchestrator.output_level", lambda: 1.0)
+    event = asyncio.Event()
+    task = asyncio.create_task(orch._watch_barge_in(capture, event))
+    await _wait_until(lambda: bool(capture.rms_values), timeout=1.0)
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+    assert max(capture.rms_values) >= 0.1
+    assert not event.is_set()
 
 
 def test_default_pause_timings_are_shorter() -> None:
