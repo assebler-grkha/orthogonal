@@ -2,6 +2,8 @@
 
 Голосовой sidecar-ассистент для OpenCode Desktop (Windows): wake word **«Орто»** + хоткей → Hex STT → быстрый ответ модели или действие через служебную сессию OpenCode → локальный TTS (Silero / Piper / SAPI) → компактная пилюля-виджет.
 
+Есть отдельная standalone-ветка `standalone-tinyasr`: без OpenCode, с TinyASR (GGUF через audio.cpp) и локальным Bonsai — см. [docs/standalone.md](docs/standalone.md), запуск `python -m orthogonal standalone`.
+
 Связанные документы:
 - [Спека v1](docs/specs/orthogonal-v1.md)
 - [Архитектура](docs/architecture/overview.md)
@@ -39,6 +41,7 @@ python -m orthogonal serve
 python -m pytest            # тесты (unit + интеграционный stdio)
 ruff check .                # линт
 python -m orthogonal serve  # sidecar (JSON-RPC stdio)
+python -m orthogonal standalone  # отдельный режим без OpenCode (TinyASR + Bonsai)
 ```
 
 ## Структура

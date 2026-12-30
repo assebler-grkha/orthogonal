@@ -18,7 +18,6 @@ from orthogonal.hotkey import HotkeyListener
 from orthogonal.notifier import StateNotifications
 from orthogonal.orchestrator import Orchestrator
 from orthogonal.protocol import ERR_BUSY, JSON, RpcError, ready_params
-from orthogonal.rpc import JsonRpcPeer
 from orthogonal.settings_server import SettingsWebService, public_settings
 from orthogonal.stt.hex import HexStt
 from orthogonal.tools.registry import ToolRegistry
@@ -32,7 +31,7 @@ log = logging.getLogger(__name__)
 class OrthogonalServer:
     def __init__(
         self,
-        peer: JsonRpcPeer,
+        peer: Any,
         settings: Settings,
         tools: ToolRegistry | None = None,
         settings_path: Path | None = None,
@@ -40,6 +39,8 @@ class OrthogonalServer:
         tts: Any = None,
         notifier: Any = None,
         pill: Any = None,
+        bridge: Any = None,
+        enable_settings_server: bool = True,
     ) -> None:
         self.peer = peer
         self.settings = settings
@@ -50,6 +51,7 @@ class OrthogonalServer:
         self._notifier = notifier
         self._pill = pill
         self._settings_server: SettingsWebService | None = None
+        self._enable_settings_server = enable_settings_server
         self._wake_detector: OrthogonalWakeWordDetector | None = None
         self._wake_running = False
         self._warm_task: asyncio.Task[None] | None = None
@@ -62,7 +64,7 @@ class OrthogonalServer:
             self._deskdive = register_deskdive_tools(self.tools)
         stt_provider = stt if stt is not None else HexStt(settings.hex_path)
         tts_provider = tts if tts is not None else build_tts(settings)
-        self.bridge = RpcBridge(peer)
+        self.bridge = bridge if bridge is not None else RpcBridge(peer)
         self.orchestrator = Orchestrator(
             settings=settings,
             stt=stt_provider,
@@ -203,10 +205,11 @@ class OrthogonalServer:
     async def start(self) -> None:
         self._loop = asyncio.get_running_loop()
         self._start_hotkey()
-        try:
-            self._ensure_settings_server()
-        except OSError as err:
-            log.warning("Settings server not started on 17633: %s", err)
+        if self._enable_settings_server:
+            try:
+                self._ensure_settings_server()
+            except OSError as err:
+                log.warning("Settings server not started on 17633: %s", err)
         await self._refresh_bonsai()
         await self.peer.notify("ready", ready_params())
         await self._refresh_wake()

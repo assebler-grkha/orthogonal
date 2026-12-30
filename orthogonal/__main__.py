@@ -14,6 +14,7 @@ from orthogonal.config import default_config_path, load_settings
 from orthogonal.notifier import WindowsToastNotifier
 from orthogonal.rpc import JsonRpcPeer, StdioTransport
 from orthogonal.server import OrthogonalServer
+from orthogonal.standalone import build_standalone_server, run_standalone_server
 
 
 def _configure_logging(level: str = "info") -> None:
@@ -84,18 +85,64 @@ async def serve_stdio() -> int:
     return 0
 
 
+async def serve_standalone() -> int:
+    settings = load_settings()
+    _configure_logging(settings.log_level)
+    loop = asyncio.get_running_loop()
+    holder: dict[str, OrthogonalServer] = {}
+
+    def schedule(method: str) -> None:
+        server = holder.get("server")
+        if server is None:
+            return
+        coroutine = getattr(server.orchestrator, method)()
+        try:
+            asyncio.run_coroutine_threadsafe(coroutine, loop)
+        except RuntimeError as err:
+            coroutine.close()
+            logging.getLogger(__name__).debug("Pill action %s skipped: %s", method, err)
+
+    pill = None
+    notifier = None
+    if sys.platform == "win32":
+        if os.environ.get("ORTHOGONAL_PILL", "1") != "0":
+            from orthogonal.pill import build_pill
+
+            pill = build_pill(
+                settings.pill_animation,
+                settings.hotkey,
+                lambda: schedule("stop_listening"),
+                lambda: schedule("cancel"),
+            )
+        if pill is None:
+            notifier = WindowsToastNotifier()
+    server = build_standalone_server(settings, notifier=notifier, pill=pill)
+    holder["server"] = server
+    return await run_standalone_server(server)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="orthogonal", description="Orthogonal voice sidecar")
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("serve", help="Run JSON-RPC server over stdio")
+    sub.add_parser("standalone", help="Run standalone voice assistant (no OpenCode, TinyASR STT)")
     args = parser.parse_args(argv)
     if args.command in (None, "serve"):
         try:
             return asyncio.run(serve_stdio())
         except KeyboardInterrupt:
             return 0
+    if args.command == "standalone":
+        try:
+            return asyncio.run(serve_standalone())
+        except KeyboardInterrupt:
+            return 0
     parser.print_help()
     return 2
+
+
+def standalone_main() -> int:
+    return main(["standalone"])
 
 
 if __name__ == "__main__":

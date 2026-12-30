@@ -25,6 +25,11 @@ class Settings:
     wake_enabled: bool = True
     hotkey: str = "Ctrl+Alt+Space"
     hex_path: str = DEFAULT_HEX_PATH
+    tinyasr_model: str = ""
+    tinyasr_cli: str = ""
+    tinyasr_language: str = "ru"
+    tinyasr_backend: str = "cpu"
+    tinyasr_threads: int = 4
     speak: bool = True
     notify: bool = True
     tts_provider: str = "silero"
@@ -64,7 +69,7 @@ class Settings:
             if key == "pill_animation" and value not in PILL_ANIMATIONS:
                 log.warning("Unknown pill_animation %r; using dots", value)
                 value = "dots"
-            if key == "conversation_limit":
+            if key in ("conversation_limit", "tinyasr_threads"):
                 try:
                     value = max(1, min(50, int(value)))
                 except (TypeError, ValueError):
