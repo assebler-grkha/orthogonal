@@ -124,17 +124,17 @@ async def serve_standalone() -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="orthogonal", description="Orthogonal voice sidecar")
     sub = parser.add_subparsers(dest="command")
-    sub.add_parser("serve", help="Run JSON-RPC server over stdio")
-    sub.add_parser("standalone", help="Run standalone voice assistant (no OpenCode, TinyASR STT)")
+    sub.add_parser("standalone", help="Run standalone voice assistant (TinyASR + Bonsai, no OpenCode)")
+    sub.add_parser("serve", help="Legacy JSON-RPC server over stdio (OpenCode tests only)")
     args = parser.parse_args(argv)
-    if args.command in (None, "serve"):
-        try:
-            return asyncio.run(serve_stdio())
-        except KeyboardInterrupt:
-            return 0
-    if args.command == "standalone":
+    if args.command in (None, "standalone"):
         try:
             return asyncio.run(serve_standalone())
+        except KeyboardInterrupt:
+            return 0
+    if args.command == "serve":
+        try:
+            return asyncio.run(serve_stdio())
         except KeyboardInterrupt:
             return 0
     parser.print_help()

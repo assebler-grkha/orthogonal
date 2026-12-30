@@ -1,10 +1,12 @@
 # Standalone-сборка (без OpenCode, TinyASR + Bonsai)
 
-Отдельная ветка `standalone-tinyasr`: тот же Python-рантайм Orthogonal, но без плагина и RPC OpenCode.
+Отдельная ветка `standalone-tinyasr`: тот же Python-рантайм Orthogonal, но **без плагина и RPC OpenCode**. Плагин `.opencode/plugins/orthogonal` из ветки удалён; подкоманда `serve` оставлена только для legacy-тестов протокола.
 
 ## Запуск
 
 ```bash
+python -m orthogonal
+# или явно:
 python -m orthogonal standalone
 # или после pip install -e .:
 orthogonal-standalone
@@ -16,7 +18,7 @@ orthogonal-standalone
 - **LLM:** локальный Bonsai (`ternary-bonsai-2-2b`); если в конфиге выбран `opencode`, standalone автоматически переключает провайдера на Bonsai и при необходимости поднимает `llama-server` на `127.0.0.1:8099`.
 - **Голос/UI:** wake word «Орто», хоткей, Silero TTS, пилюля, DeskDive, быстрые действия и напоминания — как в обычной версии.
 - **Подтверждения:** нативные Windows MessageBoxW вместо плагина OpenCode.
-- **OpenCode action:** недоступен; при явном упоминании OpenCode ассистент сообщает об этом.
+- **OpenCode action:** недоступен; при явном упоминании OpenCode ассистент сообщает об этом. Плагин OpenCode в ветке отсутствует.
 
 ## Требования и пути
 

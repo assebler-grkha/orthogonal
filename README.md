@@ -2,7 +2,7 @@
 
 Голосовой sidecar-ассистент для OpenCode Desktop (Windows): wake word **«Орто»** + хоткей → Hex STT → быстрый ответ модели или действие через служебную сессию OpenCode → локальный TTS (Silero / Piper / SAPI) → компактная пилюля-виджет.
 
-Есть отдельная standalone-ветка `standalone-tinyasr`: без OpenCode, с TinyASR (GGUF через audio.cpp) и локальным Bonsai — см. [docs/standalone.md](docs/standalone.md), запуск `python -m orthogonal standalone`.
+Ветка `standalone-tinyasr`: standalone-сборка **без OpenCode** — TinyASR (GGUF через audio.cpp) + локальный Bonsai; плагин OpenCode из ветки удалён. См. [docs/standalone.md](docs/standalone.md), запуск `python -m orthogonal` (или `python -m orthogonal standalone`).
 
 Связанные документы:
 - [Спека v1](docs/specs/orthogonal-v1.md)
@@ -29,19 +29,18 @@
 ```bash
 python -m pip install -e ".[test]"
 python -m pytest
-python -m orthogonal serve
+python -m orthogonal
 ```
 
-`orthogonal serve` запускает JSON-RPC 2.0 сервер по stdio (по одному JSON-сообщению на строку; логи — в stderr).
+`orthogonal` (или `orthogonal standalone`) запускает standalone-ассистента без OpenCode: wake word/хоткей, TinyASR, Bonsai, Silero TTS, пилюля, DeskDive и локальные инструменты. `orthogonal serve` оставлен только как legacy JSON-RPC для тестов протокола.
 Настройки по умолчанию — `%APPDATA%\Orthogonal\config.json`, override: переменная `ORTHOGONAL_CONFIG`.
 
 ## Основные команды
 
 ```bash
-python -m pytest            # тесты (unit + интеграционный stdio)
-ruff check .                # линт
-python -m orthogonal serve  # sidecar (JSON-RPC stdio)
-python -m orthogonal standalone  # отдельный режим без OpenCode (TinyASR + Bonsai)
+python -m pytest            # тесты
+ruff check .                # линтер
+python -m orthogonal        # standalone-ассистент (TinyASR + Bonsai)
 ```
 
 ## Структура
@@ -54,5 +53,6 @@ docs/                # спека, архитектура, протокол, п�
 
 ## Статус
 
-- Готова основа Python: JSON-RPC stdio, пайплайн ask/listen/cancel, Hex STT адаптер, TTS-реестр (SAPI/Piper/Silero-stub), Windows-инструменты с гейтом подтверждений, память 5 реплик.
-- Впереди: плагин OpenCode (пилюля + мост), обучение wake word «Орто» на GPU, установка Silero/Piper, порт на Rust.
+- Ветка standalone: голосовой ассистент без OpenCode на TinyASR (audio.cpp CLI) и локальном Bonsai; плагин OpenCode удалён.
+- В ветке сохранены wake word «Орто», Silero TTS, пилюля, DeskDive, быстрые действия, напоминания и локальные инструменты; `orthogonal serve` — только legacy для тестов.
+- Впереди: живая проверка полного голосового цикла standalone, порт на Rust.
