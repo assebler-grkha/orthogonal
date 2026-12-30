@@ -6,10 +6,10 @@ from typing import Any
 
 import pytest
 
-from orthogonal.deskdive import (
+from orthogonal.deskdive import find_deskdive
+from orthogonal.deskdive_tools import (
     compact_observation,
     deskdive_action_payload,
-    find_deskdive,
     observation_points,
     register_deskdive_tools,
 )
@@ -25,9 +25,21 @@ class FakeClient:
                 "semantic": {
                     "window": {"app": "test.exe"},
                     "nodes": [
-                        {"id": 1, "name": "Окно", "role": "регион", "bounds": {"x": 0}},
-                        {"id": 2, "name": None, "role": "группа"},
-                        {"id": 3, "name": "Кнопка ОК", "role": "кнопка"},
+                        {
+                            "id": 1,
+                            "name": "Окно",
+                            "role": "регион",
+                            "parent": None,
+                            "bounds": {"x": 0, "y": 0, "width": 1000, "height": 1000},
+                        },
+                        {"id": 2, "name": None, "role": "группа", "parent": 1},
+                        {
+                            "id": 3,
+                            "name": "Кнопка ОК",
+                            "role": "кнопка",
+                            "parent": 1,
+                            "bounds": {"x": 100, "y": 200, "width": 200, "height": 100},
+                        },
                     ],
                 }
             },
@@ -113,7 +125,7 @@ async def test_register_deskdive_tools_observe_and_act() -> None:
     assert "executed" in result
     assert client.calls[1] == (
         "desktop_act",
-        {"action": {"click": {"target": {"node": 3}, "button": "left", "count": 1}}},
+        {"action": {"click": {"target": {"point": {"x": 0.2, "y": 0.25}}, "button": "left", "count": 1}}},
     )
     assert client.calls[2] == ("desktop_observe", {"include_image": False})
 
@@ -133,6 +145,58 @@ async def test_register_deskdive_tools_auto_observes_when_stale() -> None:
         "desktop_observe",
     ]
     assert client.calls[1][1] == {"action": {"text": "Привет"}}
+
+
+@pytest.mark.asyncio
+async def test_register_deskdive_tools_rejects_unknown_node_id() -> None:
+    client = FakeClient()
+    client.observation = json.dumps(
+        {
+            "semantic": {
+                "window": {"app": "test.exe"},
+                "nodes": [
+                    {"id": 1, "parent": None, "bounds": {"x": 0, "y": 0, "width": 100, "height": 100}},
+                    {"id": 2, "parent": 1, "bounds": {"x": 10, "y": 10, "width": 20, "height": 20}},
+                ],
+            }
+        }
+    )
+    registry = ToolRegistry()
+    register_deskdive_tools(registry, client)  # type: ignore[arg-type]
+    act_spec = registry.get("desktop_act")
+    assert act_spec is not None
+    with pytest.raises(ToolError, match="Элемент 99 не найден"):
+        await act_spec.handler({"action": "click", "node": 99})
+
+
+def test_compact_observation_warns_when_window_has_no_named_nodes() -> None:
+    text = json.dumps(
+        {
+            "semantic": {
+                "window": {"app": "ChatGPT.exe"},
+                "truncated": True,
+                "nodes": [{"id": 1, "name": None, "role": "unknown", "bounds": None}],
+            }
+        }
+    )
+    data = json.loads(compact_observation(text))
+    assert data["nodes"] == []
+    assert "не получил именованных элементов" in data["note"]
+
+
+@pytest.mark.asyncio
+async def test_deskdive_act_with_node_fails_clearly_when_no_elements_visible() -> None:
+    client = FakeClient()
+    client.observation = json.dumps(
+        {"semantic": {"window": {"app": "ChatGPT.exe"}, "nodes": [], "truncated": True}}
+    )
+    registry = ToolRegistry()
+    register_deskdive_tools(registry, client)  # type: ignore[arg-type]
+    act_spec = registry.get("desktop_act")
+    assert act_spec is not None
+    with pytest.raises(ToolError, match="не видит элементы интерфейса"):
+        await act_spec.handler({"action": "click", "node": 1})
+    assert [call[0] for call in client.calls] == ["desktop_observe"]
 
 
 def test_find_deskdive_uses_env_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

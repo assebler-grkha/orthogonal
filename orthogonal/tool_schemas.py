@@ -65,18 +65,18 @@ _SCHEMAS = [
     _function("web_search", "Найти информацию в интернете.", {"query": {"type": "string"}}, ["query"]),
     _function(
         "desktop_observe",
-        "Посмотреть текущий экран и получить элементы интерфейса с их id.",
+        "Посмотреть текущий экран через DeskDive и получить id элементов интерфейса. Вызывай перед desktop_act.",
         {},
     ),
     _function(
         "desktop_act",
-        "Выполнить действие на экране через DeskDive.",
+        "Выполнить действие на экране через DeskDive. Перед действием нужен desktop_observe; node бери только из его результата.",
         {
             "action": {
                 "type": "string",
                 "enum": ["click", "move", "type", "key", "scroll", "inspect", "wait"],
             },
-            "node": {"type": "integer", "description": "id элемента из desktop_observe"},
+            "node": {"type": "integer", "description": "id элемента из последнего desktop_observe"},
             "point": {
                 "type": "object",
                 "properties": {"x": {"type": "number"}, "y": {"type": "number"}},

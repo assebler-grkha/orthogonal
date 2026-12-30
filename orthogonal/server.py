@@ -11,7 +11,8 @@ from orthogonal import __version__
 from orthogonal.bonsai import BonsaiServer
 from orthogonal.bridge import RpcBridge
 from orthogonal.config import Settings, default_config_path, save_settings, update_settings
-from orthogonal.deskdive import DeskDiveClient, register_deskdive_tools
+from orthogonal.deskdive import DeskDiveClient
+from orthogonal.deskdive_tools import register_deskdive_tools
 from orthogonal.errors import ToolDenied, ToolError
 from orthogonal.hotkey import HotkeyListener
 from orthogonal.notifier import StateNotifications

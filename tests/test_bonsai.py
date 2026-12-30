@@ -273,6 +273,119 @@ def test_local_agent_handles_denied_and_unavailable_tools(monkeypatch: pytest.Mo
     assert "недоступен" in reply
 
 
+def test_local_agent_retries_plain_text_for_explicit_deskdive_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    responses = [
+        {"role": "assistant", "content": "Я могу посмотреть на экран."},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "desktop_observe", "arguments": "{}"},
+                }
+            ],
+        },
+        {"role": "assistant", "content": "На экране открыт редактор."},
+    ]
+    seen_messages: list[list[dict[str, object]]] = []
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    async def fake_chat(
+        _provider: dict[str, object], messages: list[dict[str, object]], **_kwargs: object
+    ) -> dict[str, object]:
+        seen_messages.append(json.loads(json.dumps(messages, ensure_ascii=False)))
+        return responses.pop(0)
+
+    async def call_tool(name: str, args: dict[str, object]) -> str:
+        calls.append((name, args))
+        return "На экране открыт редактор."
+
+    monkeypatch.setattr("orthogonal.local_agent.chat_completion_message", fake_chat)
+    reply = asyncio.run(
+        run_local_agent(
+            {"id": "bonsai", "base_url": "http://127.0.0.1:8099/v1", "model": "x"},
+            "ДескДрайв, посмотри на экран",
+            [],
+            {"desktop_observe", "desktop_act"},
+            call_tool,
+            lambda _seconds, _message: None,
+        )
+    )
+    assert calls == [("desktop_observe", {})]
+    assert reply == "На экране открыт редактор."
+    assert any("Выполни это действие" in str(m.get("content")) for m in seen_messages[1])
+
+
+def test_local_agent_does_not_retry_tool_listing(monkeypatch: pytest.MonkeyPatch) -> None:
+    responses = [{"role": "assistant", "content": "Доступны desktop_observe и desktop_act."}]
+    calls = 0
+
+    async def fake_chat(
+        _provider: dict[str, object], _messages: list[dict[str, object]], **_kwargs: object
+    ) -> dict[str, object]:
+        nonlocal calls
+        calls += 1
+        return responses.pop(0)
+
+    monkeypatch.setattr("orthogonal.local_agent.chat_completion_message", fake_chat)
+    reply = asyncio.run(
+        run_local_agent(
+            {"id": "bonsai", "base_url": "http://127.0.0.1:8099/v1", "model": "x"},
+            "Какие инструменты DeskDive доступны?",
+            [],
+            {"desktop_observe", "desktop_act"},
+            lambda _name, _args: asyncio.sleep(0, result=""),
+            lambda _seconds, _message: None,
+        )
+    )
+    assert calls == 1
+    assert "desktop_observe" in reply
+
+
+def test_local_agent_skips_repeated_identical_tool_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    call = {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+            {
+                "id": "call_1",
+                "type": "function",
+                "function": {"name": "desktop_observe", "arguments": "{}"},
+            }
+        ],
+    }
+    responses = [call, call]
+    calls = 0
+
+    async def fake_chat(
+        _provider: dict[str, object], _messages: list[dict[str, object]], **_kwargs: object
+    ) -> dict[str, object]:
+        return responses.pop(0)
+
+    async def call_tool(_name: str, _args: dict[str, object]) -> str:
+        nonlocal calls
+        calls += 1
+        return "На экране открыт редактор."
+
+    monkeypatch.setattr("orthogonal.local_agent.chat_completion_message", fake_chat)
+    reply = asyncio.run(
+        run_local_agent(
+            {"id": "bonsai", "base_url": "http://127.0.0.1:8099/v1", "model": "x"},
+            "ДескДрайв, посмотри на экран",
+            [],
+            {"desktop_observe"},
+            call_tool,
+            lambda _seconds, _message: None,
+        )
+    )
+    assert calls == 1
+    assert reply == "На экране открыт редактор."
+
+
 def test_bonsai_server_reuses_running_service_and_stops_own_process(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

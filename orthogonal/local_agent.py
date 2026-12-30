@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 from urllib.parse import quote_plus
@@ -22,9 +24,26 @@ log = logging.getLogger(__name__)
 LOCAL_AGENT_SYSTEM_PROMPT = (
     "Ты — Орто, голосовой ассистент. Ты управляешь компьютером через предоставленные инструменты. "
     "Когда пользователь просит действие, всегда вызывай подходящий инструмент, не отказывайся и не говори, "
-    "что не можешь это сделать. Никогда не выдумывай время, дату, погоду и результаты — для них вызывай "
-    "инструмент. После выполнения инструмента кратко по-русски сообщи результат. Отвечай 1–2 предложениями."
+    "что не можешь это сделать. Для DeskDive/ДескДрайв: если просят просто посмотреть/рассказать, что на экране — "
+    "вызови desktop_observe и ответь по его результату; если просят нажать, кликнуть, ввести, прокрутить или "
+    "навести — сначала desktop_observe, затем desktop_act с id из последнего наблюдения. Не повторяй один и тот "
+    "же вызов инструмента. Если просят перечислить инструменты — перечисли доступные, но если просят действие — "
+    "выполни его вызовом. Никогда не выдумывай время, дату, погоду и результаты — для них вызывай инструмент. "
+    "После выполнения инструмента кратко по-русски сообщи результат. Отвечай 1–2 предложениями."
 )
+
+_LIST_TOOLS_RE = re.compile(r"(?i)(какие|список|перечисли|что ты умеешь|что умеешь).*(инструмент|тул|умеешь)")
+_TOOL_REQUEST_RE = re.compile(
+    r"(?i)(deskdive|деск\s*драйв|нажми|кликни|тапни|открой|закрой|сверни|разверни|переключи|"
+    r"посмотри на экран|покажи экран|сделай скриншот|скриншот|напиши|введи|вставь|напечатай|"
+    r"заблокируй|поставь таймер|напомни|найди в интернете|загугли|включи|выключи|установи|"
+    r"запусти|удали|скопируй)"
+)
+
+
+def _requests_action(text: str) -> bool:
+    return not _LIST_TOOLS_RE.search(text) and bool(_TOOL_REQUEST_RE.search(text))
+
 
 ToolCaller = Callable[[str, dict[str, Any]], Awaitable[str]]
 ReminderScheduler = Callable[[int, str], None]
@@ -84,12 +103,24 @@ async def run_local_agent(
         messages[0]["content"] = LOCAL_AGENT_SYSTEM_PROMPT
     tools = build_tool_schemas(available)
     last_result = ""
-    for _ in range(5):
+    executed: set[tuple[str, str]] = set()
+    cached: dict[tuple[str, str], str] = {}
+    for attempt in range(5):
         message = await chat_completion_message(provider, messages, timeout=60.0, tools=tools)
         calls = extract_tool_calls(message)
         if not calls:
             reply = message_text(message).strip()
             if reply:
+                if attempt == 0 and tools and _requests_action(text):
+                    log.info("Local agent returned text for an action request; asking for a tool call")
+                    messages.append({"role": "assistant", "content": reply})
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": "Выполни это действие через подходящий инструмент, не отвечай просто текстом.",
+                        }
+                    )
+                    continue
                 return reply
             if last_result:
                 return last_result
@@ -101,17 +132,36 @@ async def run_local_agent(
                 "tool_calls": calls,
             }
         )
+        repeated = 0
         for call in calls:
             name, args = parse_tool_call(call)
+            signature = (name, json.dumps(args, ensure_ascii=False, sort_keys=True))
+            call_id = str(call.get("id") or name)
+            if signature in executed:
+                repeated += 1
+                last_result = cached[signature]
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call_id,
+                        "content": "Повторный вызов не выполнен: инструмент уже вызывался с теми же аргументами. "
+                        "Ответь пользователю по уже полученному результату.",
+                    }
+                )
+                continue
+            executed.add(signature)
             log.info("Local tool call: %s %s", name, args)
             last_result = await _run_tool(name, args, available, call_tool, schedule_reminder)
+            cached[signature] = last_result
             messages.append(
                 {
                     "role": "tool",
-                    "tool_call_id": str(call.get("id") or name),
+                    "tool_call_id": call_id,
                     "content": last_result,
                 }
             )
+        if repeated == len(calls) and last_result:
+            return last_result
     return last_result or "Не получилось выполнить действие."
 
 

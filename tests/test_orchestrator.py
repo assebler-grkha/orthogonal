@@ -44,6 +44,7 @@ class FakeCapture:
         self.files: list[Path] = []
         self.rms_values: list[float] = []
         self.reset_keep: list[float] = []
+        self.trim_keep: list[float] = []
 
     def start(self) -> None:
         self.started += 1
@@ -61,6 +62,11 @@ class FakeCapture:
         self.reset_keep.append(keep_seconds)
         self.speech_seen = False
         self.last_loud = 0.0
+
+    def trim(self, keep_seconds: float = 0.35) -> None:
+        self.trim_keep.append(keep_seconds)
+        self.speech_seen = True
+        self.last_loud = time.monotonic()
 
     def write_wav(self, path: Path) -> None:
         path.write_bytes(b"RIFF")
@@ -451,9 +457,13 @@ async def test_barge_in_stops_tts_and_keeps_microphone_capture() -> None:
         def __init__(self) -> None:
             super().__init__()
             self.release = asyncio.Event()
+            self.blocked = False
 
         async def speak(self, text: str) -> None:
             self.spoken.append(text)
+            if self.blocked:
+                return
+            self.blocked = True
             captures[0].speech_seen = True
             captures[0].last_loud = time.monotonic()
             await self.release.wait()
@@ -463,9 +473,10 @@ async def test_barge_in_stops_tts_and_keeps_microphone_capture() -> None:
             self.release.set()
 
     tts = BlockingTts()
+    stt = FakeStt("привет")
     orch = Orchestrator(
         Settings(speak=True),
-        FakeStt("привет"),
+        stt,
         tts,
         FakeBridge(),
         auto_listen=True,
@@ -474,13 +485,13 @@ async def test_barge_in_stops_tts_and_keeps_microphone_capture() -> None:
         snapshot_delay=0.05,
     )
     await orch.ask("привет", mode="fast", resume_listening=True)
-    await _wait_until(lambda: orch.snapshot()["phase"] == "listening")
+    await _wait_until(lambda: len(stt.transcribed) >= 1)
     assert tts.stopped == 1
     assert len(captures) == 1
     assert captures[0].started == 1
-    assert 0.35 in captures[0].reset_keep
+    assert 0.35 in captures[0].trim_keep
     await orch.cancel()
-    assert captures[0].stopped == 1
+    assert captures[0].stopped >= 1
 
 
 def test_default_pause_timings_are_shorter() -> None:
@@ -501,8 +512,29 @@ def test_speech_capture_threshold_and_reset() -> None:
     capture.reset(keep_seconds=0.01)
     assert len(capture._audio) == int(capture._rate * 0.01) * 2
     assert capture.activity() == (False, 0.0)
+    capture.trim(0.01)
+    seen, last_loud = capture.activity()
+    assert seen is True and last_loud > 0
     capture.reset()
     assert capture._audio == bytearray()
+    assert capture.activity() == (False, 0.0)
+
+
+@pytest.mark.asyncio
+async def test_initial_listening_times_out_without_speech() -> None:
+    capture = FakeCapture()
+    orch = Orchestrator(
+        Settings(),
+        FakeStt(),
+        FakeTts(),
+        FakeBridge(),
+        auto_listen=True,
+        capture_factory=lambda: capture,
+        listen_timeout=0.1,
+    )
+    assert await orch.start_listening() == {"ok": True}
+    await _wait_until(lambda: orch.snapshot()["phase"] == "idle", timeout=1.0)
+    assert capture.stopped == 1
 
 
 @pytest.mark.asyncio

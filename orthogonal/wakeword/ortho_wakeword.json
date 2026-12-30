@@ -1,1 +1,5 @@
-{"threshold": 0.985, "n_mels": 32, "time_bins": 40}
+{
+  "threshold": 0.92,
+  "n_mels": 32,
+  "time_bins": 40
+}

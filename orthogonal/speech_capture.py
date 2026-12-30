@@ -88,15 +88,24 @@ class SpeechCapture:
 
     def reset(self, keep_seconds: float = 0.0) -> None:
         with self._lock:
-            if keep_seconds > 0:
-                limit = max(1, int(self._rate * keep_seconds)) * 2
-                if len(self._audio) > limit:
-                    self._audio = bytearray(self._audio[-limit:])
-            else:
-                self._audio.clear()
+            self._trim_locked(keep_seconds)
             self._consecutive_loud = 0
             self._speech_seen = False
             self._last_loud = 0.0
+
+    def trim(self, keep_seconds: float = 0.35) -> None:
+        with self._lock:
+            self._trim_locked(keep_seconds)
+            self._speech_seen = True
+            self._last_loud = time.monotonic()
+
+    def _trim_locked(self, keep_seconds: float) -> None:
+        if keep_seconds > 0:
+            limit = max(1, int(self._rate * keep_seconds)) * 2
+            if len(self._audio) > limit:
+                self._audio = bytearray(self._audio[-limit:])
+        else:
+            self._audio.clear()
 
     def write_wav(self, path: Path) -> None:
         with self._lock:

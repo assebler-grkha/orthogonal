@@ -48,6 +48,7 @@ class Orchestrator(ListeningMixin):
         pause_seconds: float = 1.2,
         snapshot_delay: float = 0.25,
         followup_timeout: float = 10.0,
+        listen_timeout: float = 8.0,
     ) -> None:
         self.settings = settings
         self.stt = stt
@@ -63,6 +64,7 @@ class Orchestrator(ListeningMixin):
         self._pause_seconds = max(0.05, pause_seconds)
         self._snapshot_delay = max(0.0, min(snapshot_delay, self._pause_seconds))
         self._followup_timeout = max(0.05, followup_timeout)
+        self._listen_timeout = max(0.05, listen_timeout)
         self._followup_deadline: float | None = None
         self._capture: Any | None = None
         self._pending_capture: Any | None = None
@@ -257,10 +259,13 @@ class Orchestrator(ListeningMixin):
                 monitor.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await monitor
-            if capture is not None:
+            if capture is not None and self._pending_capture is capture:
                 with contextlib.suppress(Exception):
                     capture.set_speech_rms(SPEECH_RMS)
-                    capture.reset(keep_seconds=0.35 if barge_event.is_set() else 0.0)
+                    if barge_event.is_set():
+                        capture.trim(0.35)
+                    else:
+                        capture.reset()
 
     async def _watch_barge_in(self, capture: Any, barge_event: asyncio.Event) -> None:
         while not barge_event.is_set() and self.state.phase == Phase.SPEAKING.value:
@@ -272,7 +277,7 @@ class Orchestrator(ListeningMixin):
                 with contextlib.suppress(Exception):
                     await self.tts.stop()
                 capture.set_speech_rms(SPEECH_RMS)
-                capture.reset(keep_seconds=0.35)
+                capture.trim(0.35)
                 return
             await asyncio.sleep(0.05)
 
@@ -290,7 +295,8 @@ class Orchestrator(ListeningMixin):
         pending = self._pending_capture
         self._pending_capture = None
         if self._auto_listen and self._start_auto_capture(pending):
-            self._followup_deadline = time.monotonic() + self._followup_timeout if followup else None
+            timeout = self._followup_timeout if followup else self._listen_timeout
+            self._followup_deadline = time.monotonic() + timeout
             return {"ok": True}
         try:
             await self.stt.start_dictation()

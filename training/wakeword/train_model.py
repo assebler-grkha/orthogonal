@@ -136,6 +136,14 @@ def positive_windows(
             for _ in range(4):
                 rows.append(window_features(place_window(variant, rng, noise)))
                 groups.append(f"pos:{path.stem}")
+            if not standalone:
+                max_lead = min(8000, max(0, WINDOW_SAMPLES - 4800))
+                for lead in range(0, max_lead + 1, 400):
+                    padded = np.concatenate(
+                        [np.zeros(lead, dtype=np.float32), variant[: WINDOW_SAMPLES - lead]]
+                    )
+                    rows.append(window_features(place_window(padded, rng, noise)))
+                    groups.append(f"pos:{path.stem}")
             if standalone and continuations:
                 for _ in range(4):
                     other = continuations[int(rng.integers(0, len(continuations)))]
@@ -246,7 +254,7 @@ def train(
     real_pos = _real_files(real_dir, "positives")
     real_neg = _real_files(real_dir, "negatives")
     real_noise = _real_files(real_dir, "background")
-    noise_files = sorted((data_dir / "noise").glob("*.wav")) + real_noise
+    noise_files = sorted((data_dir / "noise").glob("*.wav"))
     noise = [read_wav(path) for path in noise_files] or [np.zeros(32000, dtype=np.float32)]
     pos_files = sorted((data_dir / "positives").glob("*.wav")) + real_pos
     neg_files = sorted((data_dir / "negatives").glob("*.wav")) + real_neg

@@ -45,7 +45,7 @@ class ListeningMixin:
             seen, last_loud = capture.activity()
             if not seen:
                 if self._followup_deadline is not None and time.monotonic() >= self._followup_deadline:
-                    log.info("Follow-up listening timed out after %.1f s", self._followup_timeout)
+                    log.info("Listening timed out waiting for speech")
                     self._cancel_capture()
                     self.state.set_phase(Phase.IDLE)
                     await self._emit()
