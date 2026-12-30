@@ -6,7 +6,7 @@ import re
 
 _FAST_RE = re.compile(r"^/?(fast|быстро|ответь)\b", re.IGNORECASE)
 _OPENCODE_RE = re.compile(
-    r"(?<![a-zа-яё])(opencode|open\s+code|опен\s*код[а-яё]*|deskdive|деск\s*драйв[а-яё]*)(?![a-zа-яё])",
+    r"(?<![a-zа-яё])(opencode|open\s+code|опен\s*код[а-яё]*)(?![a-zа-яё])",
     re.IGNORECASE,
 )
 

@@ -63,6 +63,33 @@ _SCHEMAS = [
         ["seconds", "message"],
     ),
     _function("web_search", "Найти информацию в интернете.", {"query": {"type": "string"}}, ["query"]),
+    _function(
+        "desktop_observe",
+        "Посмотреть текущий экран и получить элементы интерфейса с их id.",
+        {},
+    ),
+    _function(
+        "desktop_act",
+        "Выполнить действие на экране через DeskDive.",
+        {
+            "action": {
+                "type": "string",
+                "enum": ["click", "move", "type", "key", "scroll", "inspect", "wait"],
+            },
+            "node": {"type": "integer", "description": "id элемента из desktop_observe"},
+            "point": {
+                "type": "object",
+                "properties": {"x": {"type": "number"}, "y": {"type": "number"}},
+            },
+            "button": {"type": "string", "enum": ["left", "right", "middle"]},
+            "count": {"type": "integer"},
+            "text": {"type": "string"},
+            "chord": {"type": "array", "items": {"type": "string"}},
+            "delta": {"type": "integer"},
+            "seconds": {"type": "integer"},
+        },
+        ["action"],
+    ),
 ]
 _SYNTHETIC = {"timer", "web_search"}
 

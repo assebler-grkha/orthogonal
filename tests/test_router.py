@@ -31,13 +31,23 @@ def test_quick_questions_go_fast(text: str) -> None:
         "OpenCode, покажи файлы проекта",
         "в опенкоде открой пример",
         "через open code посмотри на экран",
-        "через DeskDive кликни по кнопке",
-        "ДескДрайв, посмотри на экран",
     ],
 )
 def test_explicit_opencode_mention_goes_action(text: str) -> None:
     assert mentions_opencode(text) is True
     assert decide_route(text) == "action"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "через DeskDive кликни по кнопке",
+        "ДескДрайв, посмотри на экран",
+    ],
+)
+def test_deskdive_mention_stays_fast_for_local_tools(text: str) -> None:
+    assert mentions_opencode(text) is False
+    assert decide_route(text) == "fast"
 
 
 def test_explicit_modes_override() -> None:

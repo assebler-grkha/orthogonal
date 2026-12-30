@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from orthogonal.audio_level import output_level
 from orthogonal.bridge import Bridge
 from orthogonal.config import Settings
 from orthogonal.errors import SttError, ToolDenied, ToolError
@@ -21,6 +22,7 @@ from orthogonal.local_agent import run_local_agent
 from orthogonal.providers import build_messages, chat_completion, find_provider
 from orthogonal.reminders import ReminderManager, announce_reminder
 from orthogonal.router import decide_route, mentions_opencode
+from orthogonal.speech_capture import SPEECH_RMS
 from orthogonal.state import Phase, State
 from orthogonal.stt.base import SttProvider
 from orthogonal.tools.registry import ToolRegistry
@@ -43,8 +45,8 @@ class Orchestrator(ListeningMixin):
         emit_state: EmitState | None = None,
         auto_listen: bool = False,
         capture_factory: Callable[[], Any] | None = None,
-        pause_seconds: float = 2.0,
-        snapshot_delay: float = 0.4,
+        pause_seconds: float = 1.2,
+        snapshot_delay: float = 0.25,
         followup_timeout: float = 10.0,
     ) -> None:
         self.settings = settings
@@ -63,6 +65,7 @@ class Orchestrator(ListeningMixin):
         self._followup_timeout = max(0.05, followup_timeout)
         self._followup_deadline: float | None = None
         self._capture: Any | None = None
+        self._pending_capture: Any | None = None
         self._auto_active = False
         self._listen_task: asyncio.Task[Any] | None = None
         self._listen_dir: Path | None = None
@@ -154,7 +157,7 @@ class Orchestrator(ListeningMixin):
                 self.state.set_phase(Phase.SPEAKING)
                 await self._emit()
                 try:
-                    await self._speak_streaming(reply_text, turn)
+                    await self._speak_streaming(reply_text, turn, barge_in=resume_listening)
                 except Exception as err:  # noqa: BLE001 - TTS failure must not break the turn
                     log.warning("TTS failed: %s", err)
                 self.state.partial = reply_text
@@ -171,6 +174,11 @@ class Orchestrator(ListeningMixin):
             self.state.error = str(err) or "Неизвестная ошибка"
             await self._emit()
         finally:
+            if not resume and self._pending_capture is not None:
+                pending = self._pending_capture
+                self._pending_capture = None
+                with contextlib.suppress(Exception):
+                    pending.stop()
             if self._task is asyncio.current_task():
                 self._task = None
         if resume and self.state.turn_id == turn:
@@ -212,15 +220,61 @@ class Orchestrator(ListeningMixin):
             return await chat_completion(provider, build_messages(text, history))
         return await self.bridge.fast_answer(text, history)
 
-    async def _speak_streaming(self, reply_text: str, turn: int) -> None:
+    async def _speak_streaming(self, reply_text: str, turn: int, barge_in: bool = False) -> None:
+        capture: Any | None = None
+        barge_event = asyncio.Event()
+        monitor: asyncio.Task[Any] | None = None
+        if barge_in and self._auto_listen:
+            capture = self._open_capture()
+            if capture is not None:
+                self._pending_capture = capture
+                monitor = asyncio.create_task(self._watch_barge_in(capture, barge_event))
         spoken: list[str] = []
-        for sentence in split_for_speech(reply_text):
-            if self.state.turn_id != turn or self.state.phase != Phase.SPEAKING.value:
+        try:
+            for sentence in split_for_speech(reply_text):
+                if (
+                    barge_event.is_set()
+                    or self.state.turn_id != turn
+                    or self.state.phase != Phase.SPEAKING.value
+                ):
+                    break
+                self.state.partial = " ".join([*spoken, sentence])
+                await self._emit()
+                if barge_event.is_set():
+                    break
+                await self.tts.speak(sentence)
+                if barge_event.is_set():
+                    break
+                spoken.append(sentence)
+        except BaseException:
+            if capture is not None and self._pending_capture is capture:
+                self._pending_capture = None
+                with contextlib.suppress(Exception):
+                    capture.stop()
+            raise
+        finally:
+            if monitor is not None and not monitor.done():
+                monitor.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await monitor
+            if capture is not None:
+                with contextlib.suppress(Exception):
+                    capture.set_speech_rms(SPEECH_RMS)
+                    capture.reset(keep_seconds=0.35 if barge_event.is_set() else 0.0)
+
+    async def _watch_barge_in(self, capture: Any, barge_event: asyncio.Event) -> None:
+        while not barge_event.is_set() and self.state.phase == Phase.SPEAKING.value:
+            capture.set_speech_rms(SPEECH_RMS + 0.02 * output_level())
+            seen, _last_loud = capture.activity()
+            if seen:
+                log.info("Barge-in detected during speech; stopping TTS")
+                barge_event.set()
+                with contextlib.suppress(Exception):
+                    await self.tts.stop()
+                capture.set_speech_rms(SPEECH_RMS)
+                capture.reset(keep_seconds=0.35)
                 return
-            self.state.partial = " ".join([*spoken, sentence])
-            await self._emit()
-            await self.tts.speak(sentence)
-            spoken.append(sentence)
+            await asyncio.sleep(0.05)
 
     async def start_listening(self, followup: bool = False) -> dict[str, Any]:
         if self._busy():
@@ -233,7 +287,9 @@ class Orchestrator(ListeningMixin):
         self.state.reply_text = ""
         self.state.route = ""
         await self._emit()
-        if self._auto_listen and self._start_auto_capture():
+        pending = self._pending_capture
+        self._pending_capture = None
+        if self._auto_listen and self._start_auto_capture(pending):
             self._followup_deadline = time.monotonic() + self._followup_timeout if followup else None
             return {"ok": True}
         try:
@@ -291,6 +347,11 @@ class Orchestrator(ListeningMixin):
                 await self._task
         with contextlib.suppress(Exception):
             await self.tts.stop()
+        pending = self._pending_capture
+        self._pending_capture = None
+        if pending is not None:
+            with contextlib.suppress(Exception):
+                pending.stop()
         if self._capture is not None or self._auto_active:
             self._cancel_capture()
         elif self.state.phase == Phase.LISTENING.value:
@@ -323,6 +384,11 @@ class Orchestrator(ListeningMixin):
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._task
+        pending = self._pending_capture
+        self._pending_capture = None
+        if pending is not None:
+            with contextlib.suppress(Exception):
+                pending.stop()
         if self._capture is not None or self._auto_active:
             self._cancel_capture()
         elif self.state.phase == Phase.LISTENING.value:

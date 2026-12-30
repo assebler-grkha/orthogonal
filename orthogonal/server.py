@@ -11,6 +11,7 @@ from orthogonal import __version__
 from orthogonal.bonsai import BonsaiServer
 from orthogonal.bridge import RpcBridge
 from orthogonal.config import Settings, default_config_path, save_settings, update_settings
+from orthogonal.deskdive import DeskDiveClient, register_deskdive_tools
 from orthogonal.errors import ToolDenied, ToolError
 from orthogonal.hotkey import HotkeyListener
 from orthogonal.notifier import StateNotifications
@@ -53,9 +54,11 @@ class OrthogonalServer:
         self._warm_task: asyncio.Task[None] | None = None
         self._bonsai = BonsaiServer()
         self._state_notifications = StateNotifications(notifier) if notifier is not None else None
+        self._deskdive: DeskDiveClient | None = None
         self.tools = tools if tools is not None else ToolRegistry()
         if not self.tools.list():
             register_windows_tools(self.tools)
+            self._deskdive = register_deskdive_tools(self.tools)
         stt_provider = stt if stt is not None else HexStt(settings.hex_path)
         tts_provider = tts if tts is not None else build_tts(settings)
         self.bridge = RpcBridge(peer)
@@ -306,6 +309,9 @@ class OrthogonalServer:
             listener.stop()
         await self.orchestrator.shutdown()
         await asyncio.to_thread(self._bonsai.stop)
+        if self._deskdive is not None:
+            await asyncio.to_thread(self._deskdive.close)
+            self._deskdive = None
         close = getattr(self._notifier, "close", None)
         if callable(close):
             close()

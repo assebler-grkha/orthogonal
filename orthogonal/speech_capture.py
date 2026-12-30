@@ -82,6 +82,22 @@ class SpeechCapture:
         with self._lock:
             return self._speech_seen, self._last_loud
 
+    def set_speech_rms(self, speech_rms: float) -> None:
+        with self._lock:
+            self._speech_rms = max(0.001, speech_rms)
+
+    def reset(self, keep_seconds: float = 0.0) -> None:
+        with self._lock:
+            if keep_seconds > 0:
+                limit = max(1, int(self._rate * keep_seconds)) * 2
+                if len(self._audio) > limit:
+                    self._audio = bytearray(self._audio[-limit:])
+            else:
+                self._audio.clear()
+            self._consecutive_loud = 0
+            self._speech_seen = False
+            self._last_loud = 0.0
+
     def write_wav(self, path: Path) -> None:
         with self._lock:
             data = bytes(self._audio)

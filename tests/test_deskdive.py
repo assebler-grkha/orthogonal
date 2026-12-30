@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from orthogonal.deskdive import (
+    compact_observation,
+    deskdive_action_payload,
+    find_deskdive,
+    observation_points,
+    register_deskdive_tools,
+)
+from orthogonal.errors import ToolError
+from orthogonal.tools.registry import ToolRegistry
+
+
+class FakeClient:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.observation = json.dumps(
+            {
+                "semantic": {
+                    "window": {"app": "test.exe"},
+                    "nodes": [
+                        {"id": 1, "name": "Окно", "role": "регион", "bounds": {"x": 0}},
+                        {"id": 2, "name": None, "role": "группа"},
+                        {"id": 3, "name": "Кнопка ОК", "role": "кнопка"},
+                    ],
+                }
+            },
+            ensure_ascii=False,
+        )
+
+    def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> str:
+        self.calls.append((name, dict(arguments or {})))
+        if name == "desktop_observe":
+            return self.observation
+        return '{"status":"executed"}'
+
+
+def test_compact_observation_keeps_named_nodes_only() -> None:
+    client = FakeClient()
+    text = compact_observation(client.observation, limit=1)
+    data = json.loads(text)
+    assert data["window"] == {"app": "test.exe"}
+    assert len(data["nodes"]) == 1
+    assert data["nodes"][0]["name"] == "Окно"
+    assert data["truncated"] is True
+    assert compact_observation("not json") == "not json"
+
+
+def test_observation_points_normalizes_node_center_against_root() -> None:
+    text = json.dumps(
+        {
+            "semantic": {
+                "nodes": [
+                    {"id": 1, "parent": None, "bounds": {"x": 100, "y": 0, "width": 1000, "height": 500}},
+                    {"id": 2, "parent": 1, "bounds": {"x": 500, "y": 200, "width": 100, "height": 50}},
+                ]
+            }
+        }
+    )
+    points = observation_points(text)
+    assert points[1] == {"x": 0.5, "y": 0.5}
+    assert points[2] == {"x": 0.45, "y": 0.45}
+    assert deskdive_action_payload({"action": "click", "node": 2}, points) == {
+        "action": {"click": {"target": {"point": {"x": 0.45, "y": 0.45}}, "button": "left", "count": 1}}
+    }
+
+
+def test_deskdive_action_payload_maps_wrapper_actions() -> None:
+    assert deskdive_action_payload({"action": "click", "node": 7}) == {
+        "action": {"click": {"target": {"node": 7}, "button": "left", "count": 1}}
+    }
+    assert deskdive_action_payload(
+        {"action": "click", "point": {"x": 0.5, "y": 0.25}, "button": "right", "count": 2}
+    ) == {"action": {"click": {"target": {"point": {"x": 0.5, "y": 0.25}}, "button": "right", "count": 2}}}
+    assert deskdive_action_payload({"action": "type", "text": "Привет"}) == {"action": {"text": "Привет"}}
+    assert deskdive_action_payload({"action": "key", "chord": ["ctrl", "s"]}) == {
+        "action": {"key": {"chord": ["ctrl", "s"]}}
+    }
+    assert deskdive_action_payload({"action": "wait", "seconds": 1}) == {
+        "action": {"wait": {"secs": 1, "nanos": 0}}
+    }
+    with pytest.raises(ToolError):
+        deskdive_action_payload({"action": "click"})
+    with pytest.raises(ToolError):
+        deskdive_action_payload({"action": "unknown"})
+
+
+@pytest.mark.asyncio
+async def test_register_deskdive_tools_observe_and_act() -> None:
+    client = FakeClient()
+    registry = ToolRegistry()
+    returned = register_deskdive_tools(registry, client)  # type: ignore[arg-type]
+    assert returned is client
+    names = {item["name"] for item in registry.list()}
+    assert {"desktop_observe", "desktop_act"} <= names
+    observe_spec = registry.get("desktop_observe")
+    act_spec = registry.get("desktop_act")
+    assert observe_spec is not None and act_spec is not None
+    assert observe_spec.risk == "safe"
+    assert act_spec.risk == "dangerous"
+
+    observed = await observe_spec.handler({})
+    assert "Кнопка ОК" in observed
+    assert client.calls == [("desktop_observe", {"include_image": False})]
+
+    result = await act_spec.handler({"action": "click", "node": 3})
+    assert "executed" in result
+    assert client.calls[1] == (
+        "desktop_act",
+        {"action": {"click": {"target": {"node": 3}, "button": "left", "count": 1}}},
+    )
+    assert client.calls[2] == ("desktop_observe", {"include_image": False})
+
+
+@pytest.mark.asyncio
+async def test_register_deskdive_tools_auto_observes_when_stale() -> None:
+    client = FakeClient()
+    registry = ToolRegistry()
+    register_deskdive_tools(registry, client)  # type: ignore[arg-type]
+    act_spec = registry.get("desktop_act")
+    assert act_spec is not None
+    result = await act_spec.handler({"action": "type", "text": "Привет"})
+    assert "executed" in result
+    assert [call[0] for call in client.calls] == [
+        "desktop_observe",
+        "desktop_act",
+        "desktop_observe",
+    ]
+    assert client.calls[1][1] == {"action": {"text": "Привет"}}
+
+
+def test_find_deskdive_uses_env_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    exe = tmp_path / "deskdive.exe"
+    exe.write_bytes(b"")
+    monkeypatch.setenv("ORTHOGONAL_DESKDIVE", str(exe))
+    assert find_deskdive() == exe

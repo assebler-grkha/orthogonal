@@ -17,13 +17,19 @@ log = logging.getLogger(__name__)
 
 
 class ListeningMixin:
-    def _start_auto_capture(self) -> bool:
+    def _open_capture(self) -> Any | None:
         try:
             factory = self._capture_factory or SpeechCapture
             capture = factory()
             capture.start()
+            return capture
         except Exception as err:  # noqa: BLE001 - microphone may be absent or busy
             log.warning("Auto listening unavailable, falling back to dictation: %s", err)
+            return None
+
+    def _start_auto_capture(self, capture: Any | None = None) -> bool:
+        capture = capture or self._open_capture()
+        if capture is None:
             return False
         self._capture = capture
         self._auto_active = True
